@@ -26,6 +26,8 @@ export interface ButtonProps {
   onClick?: (event: MouseEvent) => void
   class?: string | undefined
   'aria-label'?: string
+  /** تلميح نصّي (مثل سبب تعطيل الزرّ). */
+  title?: string | undefined
   /** لزرّ يفتح لوحة ويغلقها. */
   'aria-expanded'?: boolean | undefined
   /** لزرّ تبديلٍ بين أدوات (القصّ والحجب في صورة البلاغ). */

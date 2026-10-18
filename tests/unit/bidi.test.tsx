@@ -146,3 +146,91 @@ describe('عكس الأيقونات', () => {
     expect(shouldMirror('icon/logo')).toBe(false)
   })
 })
+
+describe('F-17 — عزل BiDi واتّجاه RTL وسياسة الأرقام المزدوجة في أسطح الواجهة', () => {
+  it('Countdown يضبط dir="rtl" على .rasd-ov-countdown', async () => {
+    const { Countdown } = await import('@/ui/overlay/AreaSelect')
+    render(<Countdown seconds={3} origin={{ x: 100, y: 100 }} />, host)
+    const countdown = host.querySelector('.rasd-ov-countdown')
+    expect(countdown?.getAttribute('dir')).toBe('rtl')
+  })
+
+  it('IssueForm يضبط dir="ltr" على <output class="rasd-ov-iss-mono">', async () => {
+    const { IssueForm } = await import('@/ui/overlay/issues/IssueForm')
+    render(
+      <IssueForm
+        model={{
+          subject: '.btn',
+          options: [{ kind: 'style', property: 'font-size', label: 'font-size', value: '14px' }],
+        }}
+        busy={false}
+        error={null}
+        onSubmit={() => undefined}
+        onCancel={() => undefined}
+        onTyping={() => undefined}
+      />,
+      host,
+    )
+    const output = host.querySelector('output.rasd-ov-iss-mono')
+    expect(output?.getAttribute('dir')).toBe('ltr')
+  })
+
+  it('ColorsTab يعزل 50–950 بـ isolate لمنع انقلاب المدى إلى 950–50', async () => {
+    const { ColorsTab } = await import('@/pages/settings/parts/ColorsTab')
+    const { defaultSettings } = await import('@/shared/settings')
+    const { ok } = await import('@/shared/result')
+    const settings = defaultSettings()
+    render(
+      <ColorsTab
+        settings={settings}
+        onSave={() => Promise.resolve(ok(settings))}
+        persist={() => undefined}
+      />,
+      host,
+    )
+    const option = host.querySelector('option[value="50-950"]')
+    expect(option?.textContent).toBe(`سلّم ${isolate('50–950')}`)
+  })
+
+  it('ExportDone يعزل 2× بـ <bdi dir="ltr"> بجانب ريتينا', async () => {
+    const { ExportDone } = await import('@/pages/export/ExportDone')
+    render(
+      <ExportDone
+        report={{
+          format: 'png',
+          width: 800,
+          height: 600,
+          bytes: 1024,
+          reencoded: true,
+          metadataStripped: true,
+          obscured: [],
+          paletteMode: 'dark',
+          warnings: [],
+        }}
+        scale={2}
+        blobUrl="blob:test"
+        filename="rasd.png"
+        shown="rasd.png"
+        downloadId={1}
+        signals={[]}
+        note={null}
+        onCopy={() => undefined}
+        onReveal={() => undefined}
+        onClose={() => undefined}
+      />,
+      host,
+    )
+    const scaleShown = host.querySelector('[data-export-scale-shown]')
+    const bdi = scaleShown?.querySelector('bdi')
+    expect(bdi?.getAttribute('dir')).toBe('ltr')
+    expect(bdi?.textContent).toBe('2×')
+  })
+
+  it('problemText في التكاملات يستخدم الأرقام الهندية للعدّ البشري (٢٥٦ و٦٥٥٣٦)', async () => {
+    const { problemText } = await import('@/pages/integrations/text')
+    expect(problemText('title-too-long')).toContain('٢٥٦')
+    expect(problemText('title-too-long')).not.toContain('256')
+    expect(problemText('body-too-long')).toContain('٦٥٥٣٦')
+    expect(problemText('body-too-long')).not.toContain('65536')
+  })
+})

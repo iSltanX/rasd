@@ -291,13 +291,14 @@ export function NoteList(props: NoteListProps): JSX.Element {
                   value={note.title}
                   placeholder="عنوان الملاحظة"
                   aria-label="عنوان الملاحظة"
-                  onInput={(e) =>
+                  onInput={(e) => {
                     sessionFor(note.id, 'title').edit(
                       e.currentTarget.value,
                       (e as unknown as InputEvent).data ?? '',
                       performance.now(),
                     )
-                  }
+                    props.onChange()
+                  }}
                   onKeyDown={(e) => onKeyDown(e, note.id, 'title')}
                   onBlur={() => closeSession(note.id, 'title')}
                 />
@@ -307,13 +308,14 @@ export function NoteList(props: NoteListProps): JSX.Element {
                   value={note.body}
                   placeholder="التفصيل"
                   aria-label="متن الملاحظة"
-                  onInput={(e) =>
+                  onInput={(e) => {
                     sessionFor(note.id, 'body').edit(
                       e.currentTarget.value,
                       (e as unknown as InputEvent).data ?? '',
                       performance.now(),
                     )
-                  }
+                    props.onChange()
+                  }}
                   onKeyDown={(e) => onKeyDown(e, note.id, 'body')}
                   onBlur={() => closeSession(note.id, 'body')}
                 />

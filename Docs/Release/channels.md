@@ -87,6 +87,15 @@
 - **الترقية ببيانات حقيقية من بناء `v1.0.1` إلى `1.0.2`** (`node scripts/release-upgrade.mjs --browser=chrome --old=<بناء v1.0.1> --captures=300 --uninstall`، Chrome 155): القفل بقي ويفتح من الواجهة، و287 لقطة حيّة كما في القديم، و736 سجلًّا محفوظة سجلًّا سجلًّا وبايتًا ببايت (القاعدة v6 قبلُ وبعدُ)، والإعدادات بقيت، والتقاط بعد الترقية 300 ← 301، وصفر تحذير، وإلغاء التثبيت بلا بقيّة.
 - لا حزمة Opera لهذا الإصدار بعد؛ تُنتَج عند الحاجة بوصفة [`Docs/Store/opera/listing.md`](../Store/opera/listing.md).
 
+**حزم `2.0.0` جاهزة للرفع اليدوي** (2026-10-18) — بُنيت محلّيًّا بـ`pnpm build:all && pnpm zip:all` (مع `rasd-2.0.0-source.zip` من الالتزام المحلّي نفسه). **لم تُرفع لأي متجر بعد**: المتاجر على `1.0.1` حتى يرفعها المالك ويُعتمد فيها، ويُملأ صفّ القناة بعد النشر لا قبله. تحمل إصلاحات الاستقرار والخصوصية والوصولية والموثوقية الثمانية عشر (`CHANGELOG.md` 2.0.0، و`Docs/Engineering.md` §6 الصفّان 469 و482).
+
+| الحزمة                   | الحجم (بايت) | SHA-256                                                            |
+| ------------------------ | ------------ | ------------------------------------------------------------------ |
+| `rasd-2.0.0.zip`         | 846351       | `b2575bd0d48e8c565db7876491c4cc59928b49a25ff07fcada6ef5a183f76f11` |
+| `rasd-2.0.0-firefox.zip` | 846487       | `4ed2e0423930749935c2f9673e494edf3e36eaf0042c578293b3e957cb5b0eb3` |
+
+- الفحوص على `2.0.0` (2026-10-18): `RASD_GATE_BASE=origin/main pnpm gate:a` خضراء (`355` ملفّ اختبار، `6,388` اختبارًا)؛ `pnpm verify:wave` لـ15 حارسًا في كروم الحقيقي (`load · activate · popup · capture · fullpage · issues · network · editor · library · export · compare · share · accessibility · memory · visual`) خضراء؛ `pnpm verify:firefox` ‏14/14 خضراء بملفّ تعريف مؤقّت معزول؛ `pnpm test:e2e` ‏18 نجاحًا و2 تخطٍّ مقصود؛ `pnpm store:package` لحزمتَي Chrome وFirefox خضراء؛ و`web-ext lint` صفر خطأ وتحذيرا `innerHTML` المعروفان.
+
 **مواد القنوات الأربع جاهزة** (SS8)، ومنها Chrome وFirefox المنشورتان: Chrome وEdge في [`Docs/Store/listing.md`](../Store/listing.md)، وFirefox في
 [`Docs/Store/firefox/listing.md`](../Store/firefox/listing.md)، وOpera في [`Docs/Store/opera/listing.md`](../Store/opera/listing.md) —
 وقناة Opera **ضمن 1.0 بقرار المالك 2026-10-02** ونصّ EULA في [`Docs/Store/eula.md`](../Store/eula.md)، وقائمتها بنودٌ في

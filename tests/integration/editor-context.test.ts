@@ -1,19 +1,34 @@
 import 'fake-indexeddb/auto'
 
-import { beforeEach, describe, expect, it } from 'vitest'
+import { h, render } from 'preact'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { applyPatches } from '@/modules/editor/commands'
+import { createHistory } from '@/modules/editor/history'
 import { summariseRedaction } from '@/modules/editor/redact'
-import { asNodeId, SCENE_SCHEMA_VERSION, type RedactNode, type Scene } from '@/modules/editor/scene'
+import {
+  asNodeId,
+  SCENE_SCHEMA_VERSION,
+  type MeasureNode,
+  type RectNode,
+  type RedactNode,
+  type Scene,
+} from '@/modules/editor/scene'
 import { addNode } from '@/modules/editor/scene-ops'
 import { emptyScene } from '@/modules/editor/scene-schema'
+import { enableLock } from '@/modules/privacy/lock'
+import { buildRenderStyle } from '@/pages/editor/colors'
 import {
   captureIdFromLocation,
   loadEditorContext,
   releaseContext,
   saveScene,
 } from '@/pages/editor/context'
+import { Editor } from '@/pages/editor/Editor'
+import { Stage } from '@/pages/editor/Stage'
+import { DEFAULT_TOOL_SETTINGS } from '@/pages/editor/tools'
 import { deviceRect } from '@/shared/geometry'
+import { forgetLockSnapshot } from '@/shared/storage/lock-state'
 import {
   annotations,
   captures,
@@ -95,6 +110,9 @@ const redactNode = (id: string, mode: RedactNode['mode']): RedactNode => ({
 })
 
 async function seed(): Promise<void> {
+  await chrome.storage.local.clear()
+  await chrome.storage.session.clear()
+  forgetLockSnapshot()
   await clearAllStores()
   await putCaptureWithBlob(record(), new Blob(['png-bytes'], { type: 'image/png' }))
 }
@@ -149,6 +167,35 @@ describe('تحميل السياق', () => {
     const loaded = await loadEditorContext('ghost', urls())
     expect(loaded.ok).toBe(false)
     if (!loaded.ok) expect(loaded.error.message).toContain('لم تعد موجودة')
+  })
+
+  it('المكتبة المقفلة تُعطي `library-locked` لا «هذه اللقطة لم تعد موجودة»', async () => {
+    expect((await enableLock('رمز-المكتبة-٢٠٢٦', { iterations: 1000 })).ok).toBe(true)
+    await chrome.storage.session.clear()
+    forgetLockSnapshot()
+
+    const loaded = await loadEditorContext(CAPTURE_ID, urls())
+    expect(loaded.ok).toBe(false)
+    if (!loaded.ok) {
+      expect(loaded.error.code).toBe('library-locked')
+      expect(loaded.error.message).toContain('المكتبة مقفلة')
+    }
+  })
+
+  it('فشل قراءة التعليقات التوضيحية بعطل تخزين يفتح للقراءة فقط ولا يهيّئ مشهدًا قابلًا للكتابة فوق المحفوظ', async () => {
+    const spy = vi.spyOn(annotations, 'get').mockResolvedValueOnce({
+      ok: false,
+      error: { code: 'unknown', message: 'تعذّرت قراءة التعليقات التوضيحية من التخزين.' },
+    })
+    try {
+      const loaded = await loadEditorContext(CAPTURE_ID, urls())
+      expect(loaded.ok).toBe(true)
+      if (!loaded.ok) return
+      expect(loaded.value.readOnly).toBe(true)
+      expect(loaded.value.sceneError).toContain('تعذّرت قراءة التعليقات التوضيحية')
+    } finally {
+      spy.mockRestore()
+    }
   })
 
   it('**مشهد تالف لا يُسقط الصفحة** — يُفتح فارغًا ويُعلَن الخطأ', async () => {
@@ -234,6 +281,110 @@ describe('ملخّص الحجب يُقرأ بلا فكّ المشهد', () => {
     const stored = await annotations.get(CAPTURE_ID)
     expect(stored.ok && stored.value.redaction).toEqual({ total: 1, irreversible: 1 })
   })
+
+  it('تعديل نمط الحجب في `RedactView` داخل `Editor` يُشغّل الحفظ التلقائي ولا يضيع', async () => {
+    let scene = emptyScene({ captureId: CAPTURE_ID, width: 800, height: 600, dpr: 2 })
+    scene = applyPatches(scene, addNode(scene, redactNode('r1', 'cover')).patches)
+    await saveScene(scene, null, 10)
+
+    const createSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test/cap-1')
+    const revokeSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
+    window.history.replaceState(null, '', `?capture=${CAPTURE_ID}`)
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    try {
+      render(h(Editor, null), host)
+      await vi.waitFor(() =>
+        expect(host.querySelector<HTMLButtonElement>('[data-tool="redact"]')).not.toBeNull(),
+      )
+      host.querySelector<HTMLButtonElement>('[data-tool="redact"]')?.click()
+      await vi.waitFor(() =>
+        expect(
+          host.querySelector<HTMLButtonElement>('[data-redact-mode="pixelate"]'),
+        ).not.toBeNull(),
+      )
+      host.querySelector<HTMLButtonElement>('[data-redact-mode="pixelate"]')?.click()
+
+      await vi.waitFor(
+        async () => {
+          const stored = await annotations.get(CAPTURE_ID)
+          expect(stored.ok && stored.value.redaction).toEqual({ total: 1, irreversible: 0 })
+        },
+        { timeout: 2500 },
+      )
+    } finally {
+      render(null, host)
+      host.remove()
+      createSpy.mockRestore()
+      revokeSpy.mockRestore()
+    }
+  })
+
+  it('`Escape` ينهي وضع الحجب ويعيده إلى التحديد، و`Ctrl+Z` لا يتراجع أثناء التصدير الجارٍ', async () => {
+    let scene = emptyScene({ captureId: CAPTURE_ID, width: 800, height: 600, dpr: 2 })
+    scene = applyPatches(scene, addNode(scene, redactNode('r1', 'cover')).patches)
+    await saveScene(scene, null, 10)
+
+    const createSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test/cap-1')
+    const revokeSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
+    window.history.replaceState(null, '', `?capture=${CAPTURE_ID}`)
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    try {
+      render(h(Editor, null), host)
+      await vi.waitFor(() =>
+        expect(host.querySelector<HTMLButtonElement>('[data-tool="redact"]')).not.toBeNull(),
+      )
+      host.querySelector<HTMLButtonElement>('[data-tool="redact"]')?.click()
+      await vi.waitFor(() =>
+        expect(host.querySelector('[data-editor-state]')?.getAttribute('data-editor-state')).toBe(
+          'redact',
+        ),
+      )
+
+      // تعديل النمط إلى pixelate ثمّ التراجع بـ Ctrl+Z داخل RedactView
+      host.querySelector<HTMLButtonElement>('[data-redact-mode="pixelate"]')?.click()
+      await vi.waitFor(() =>
+        expect(
+          host
+            .querySelector<HTMLButtonElement>('[data-redact-mode="pixelate"]')
+            ?.getAttribute('aria-pressed'),
+        ).toBe('true'),
+      )
+
+      // Escape يُعيد الأداة من الحجب إلى التحديد
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      await vi.waitFor(() =>
+        expect(host.querySelector('[data-editor-state]')?.getAttribute('data-editor-state')).toBe(
+          'annotating',
+        ),
+      )
+
+      // بدء التصدير السريع (يُفعّل exporting = 1) والتحقّق من أنّ Ctrl+Z محجوب أثناءه
+      host.querySelector<HTMLButtonElement>('[data-export-scale="1"]')?.click()
+      await vi.waitFor(() =>
+        expect(host.querySelector('[data-editor-state]')?.getAttribute('data-editor-state')).toBe(
+          'exporting',
+        ),
+      )
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }))
+
+      // نتحقّق أنّ التراجع لم يقع خلف حاجب التصدير (بقي النمط pixelate لا cover)
+      host.querySelector<HTMLButtonElement>('[data-tool="redact"]')?.click()
+      await vi.waitFor(() =>
+        expect(
+          host
+            .querySelector<HTMLButtonElement>('[data-redact-mode="pixelate"]')
+            ?.getAttribute('aria-pressed'),
+        ).toBe('true'),
+      )
+    } finally {
+      render(null, host)
+      host.remove()
+      createSpy.mockRestore()
+      revokeSpy.mockRestore()
+    }
+  })
 })
 
 describe('سلسلة الحذف', () => {
@@ -245,5 +396,95 @@ describe('سلسلة الحذف', () => {
 
     expect((await captures.get(CAPTURE_ID)).ok).toBe(false)
     expect((await annotations.get(CAPTURE_ID)).ok).toBe(false)
+  })
+})
+
+describe('تحجيم المقابض في المسرح وسحبها العكسي عبر الصفر (F-18)', () => {
+  it('سحب مقبض `se` لعقدة مستطيل وقياس يحافظ على المرساة غير المبطّنة بسماكة الخطّ حتّى عند الانعكاس عبر الصفر', () => {
+    const thickStroke = { ...stroke, widthPx: 8 }
+    const rectItem: RectNode = {
+      kind: 'rect',
+      id: asNodeId('rect-1'),
+      locked: false,
+      rotation: 0,
+      hidden: false,
+      stroke: thickStroke,
+      rect: deviceRect(10, 20, 100, 80),
+      radiusPx: 0,
+      fill: 'none',
+    }
+    const measureItem: MeasureNode = {
+      kind: 'measure',
+      id: asNodeId('meas-1'),
+      locked: false,
+      rotation: 0,
+      hidden: false,
+      stroke: thickStroke,
+      a: deviceRect(10, 20, 100, 80),
+      b: deviceRect(200, 200, 50, 50),
+      show: 'gap',
+    }
+
+    let scene = emptyScene({ captureId: CAPTURE_ID, width: 800, height: 600, dpr: 1 })
+    scene = applyPatches(scene, addNode(scene, rectItem).patches)
+    scene = applyPatches(scene, addNode(scene, measureItem).patches)
+    const history = createHistory(scene)
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    try {
+      render(
+        h(Stage, {
+          history,
+          source: { bitmap: {} as unknown as CanvasImageSource, width: 800, height: 600 },
+          style: buildRenderStyle('dark'),
+          tool: 'select',
+          settings: DEFAULT_TOOL_SETTINGS,
+          cropRatio: null,
+          selection: new Set([asNodeId('rect-1')]),
+          onSelectionChange: () => undefined,
+        }),
+        host,
+      )
+
+      const anno = host.querySelector<HTMLCanvasElement>('[data-stage-layer="annotations"]')!
+      anno.setPointerCapture = () => undefined
+
+      // مقبض se لصندوق الحدود المبطّن بـ 4px يقع عند (114, 104)
+      anno.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          button: 0,
+          pointerId: 1,
+          clientX: 114,
+          clientY: 104,
+          bubbles: true,
+        }),
+      )
+      anno.dispatchEvent(
+        new PointerEvent('pointermove', {
+          pointerId: 1,
+          clientX: 120,
+          clientY: 110,
+          bubbles: true,
+        }),
+      )
+      const resizedForward = history.state.scene.nodes.find((n) => n.id === 'rect-1') as RectNode
+      expect(resizedForward.rect).toEqual(deviceRect(10, 20, 110, 90))
+
+      // السحب العكسي عبر الصفر إلى (0, 0) يُثبّت الركن المقابل عند (10, 20) لا (6, 16)
+      anno.dispatchEvent(
+        new PointerEvent('pointermove', {
+          pointerId: 1,
+          clientX: 0,
+          clientY: 0,
+          bubbles: true,
+        }),
+      )
+      const resizedFlipped = history.state.scene.nodes.find((n) => n.id === 'rect-1') as RectNode
+      expect(resizedFlipped.rect).toEqual(deviceRect(0, 0, 10, 20))
+      anno.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, bubbles: true }))
+    } finally {
+      render(null, host)
+      host.remove()
+    }
   })
 })

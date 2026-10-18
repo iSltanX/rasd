@@ -41,7 +41,6 @@ import {
   canvasPoint,
   contains,
   devicePoint,
-  deviceRect,
   type DeviceRect,
   type DevicePoint,
 } from '@/shared/geometry'
@@ -68,6 +67,17 @@ import type { JSX } from 'preact'
 /** الأصناف التي يصحّ تغيير حجمها بمقبض — ما يُوصَف بمستطيل. */
 const RESIZABLE = new Set<SceneNode['kind']>(['rect', 'ellipse', 'redact', 'measure'])
 
+/** الصندوق الهندسي الخام للعقدة قبل تبطين سمك الخطّ — أساسُ حساب التحجيم بالمقابض. */
+function rawResizeBox(node: SceneNode): DeviceRect | null {
+  if (node.kind === 'rect' || node.kind === 'ellipse' || node.kind === 'redact') {
+    return normaliseBox(node.rect)
+  }
+  if (node.kind === 'measure') {
+    return normaliseBox(node.a)
+  }
+  return null
+}
+
 /**
  * يُطبّق مستطيلًا جديدًا على عقدة.
  *
@@ -75,18 +85,12 @@ const RESIZABLE = new Set<SceneNode['kind']>(['rect', 'ellipse', 'redact', 'meas
  * تُغيَّر بعرض لفّها لا بصندوقها، وسحبُ مقبضٍ عليها كان سيُنتج شيئًا لا
  * يقصده أحد.
  */
-function resizeNode(node: SceneNode, from: DeviceRect, to: DeviceRect): SceneNode | null {
+function resizeNode(node: SceneNode, _from: DeviceRect, to: DeviceRect): SceneNode | null {
   if (node.kind === 'rect' || node.kind === 'ellipse' || node.kind === 'redact') {
     return { ...node, rect: to }
   }
   if (node.kind === 'measure') {
-    // صندوق الحدود يشمل سمك الخطّ، فتُنقَل الإزاحة لا يُنسَخ الصندوق.
-    const dx = to.x - from.x
-    const dy = to.y - from.y
-    return {
-      ...node,
-      a: deviceRect(node.a.x + dx, node.a.y + dy, to.width, to.height),
-    }
+    return { ...node, a: to }
   }
   return null
 }
@@ -570,10 +574,16 @@ export function Stage(props: StageProps): JSX.Element {
        */
       const selected = scene.nodes.find((n) => p.selection.has(n.id) && !n.locked)
       if (selected && RESIZABLE.has(selected.kind)) {
-        const box = normaliseBox(nodeBounds(selected, measureBox))
-        const handle = hitHandle(box, selected.rotation, at, HANDLE_HIT_PX / cameraRef.current.zoom)
-        if (handle) {
-          resizeRef.current = { node: selected, handle, box }
+        const hitBox = normaliseBox(nodeBounds(selected, measureBox))
+        const handle = hitHandle(
+          hitBox,
+          selected.rotation,
+          at,
+          HANDLE_HIT_PX / cameraRef.current.zoom,
+        )
+        const rawBox = rawResizeBox(selected)
+        if (handle && rawBox) {
+          resizeRef.current = { node: selected, handle, box: rawBox }
           p.history.mark(TOOL_LABEL.select)
           return
         }

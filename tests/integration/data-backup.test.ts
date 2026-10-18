@@ -462,7 +462,7 @@ describe('ترقية سجلّات النسخ الأقدم', () => {
  * ما كشفته المراجعة المستقلّة (`STAGES/07`) — كُتبت قبل إصلاحاتها وسقطت عليها.
  */
 describe('المراجعة: قراءةٌ تُرفض لا تُجمّد النافذة', () => {
-  it('صورةٌ في القاعدة تتعذّر قراءة بايتاتها: تُترك وتُعدّ، والنسخة تكتمل بغيرها', async () => {
+  it('صورةٌ في القاعدة تتعذّر قراءة بايتاتها: تُترك وتُعدّ مع لقطتها، والنسخة تكتمل بغيرها، وتصادم `blobId` يُرفض', async () => {
     await seedDatabase(libraryFixture())
     const real = Object.getOwnPropertyDescriptor(Blob.prototype, 'arrayBuffer')!.value as (
       this: Blob,
@@ -479,8 +479,19 @@ describe('المراجعة: قراءةٌ تُرفض لا تُجمّد الناف
     if (!r.ok || r.value.kind !== 'ready') return
     expect(r.value.skipped.blobs).toBe(1)
     expect(r.value.counts.blobs).toBe(3)
+    expect(r.value.skipped.captures).toBe(1)
+    expect(r.value.counts.captures).toBe(2)
     await clearAllStores()
     expect((await restoreBackup(await planOf(r.value.blob))).ok).toBe(true)
+
+    const collided = await rebuilt(
+      r.value.blob,
+      editJson('stores/references.json', (list) =>
+        (list as object[]).map((ref, i) => (i === 0 ? { ...ref, blobId: 'c1' } : ref)),
+      ),
+    )
+    const readCollided = await readBackup(collided)
+    expect(!readCollided.ok && readCollided.error.kind).toBe('invalid')
   })
 
   it('ملفٌّ تتعذّر قراءته أثناء الفحص: `damaged` لا رفضٌ غير ملتقَط', async () => {

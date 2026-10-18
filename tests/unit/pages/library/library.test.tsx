@@ -471,6 +471,39 @@ describe('Library — التبويبات', () => {
     await waitFor(() => root.querySelector('[data-palette-id="p1"]') !== null)
     expect(root.textContent).toContain('لوحة الترحيب')
   })
+
+  it('النقر على بطاقة مرجع أو لوحة خارج وضع التحديد ليس صامتًا بل يبدّل تحديدها لإظهار شريط الإجراءات', async () => {
+    await references.put({
+      id: 'r1',
+      projectId: null,
+      origin: 'https://figma.com',
+      path: '12:34',
+      viewport: 'desktop',
+      blobId: 'b1',
+      exclusions: [],
+      createdAt: NOW,
+    })
+    await palettes.put({
+      id: 'p1',
+      name: 'لوحة الترحيب',
+      colors: ['#111111', '#222222'],
+      projectId: null,
+      createdAt: NOW,
+    })
+    const root = await mount()
+
+    clickTab(root, 'المراجع')
+    await waitFor(() => root.querySelector('[data-reference-id="r1"] button') !== null)
+    ;(root.querySelector('[data-reference-id="r1"] button') as HTMLButtonElement).click()
+    await flush()
+    expect(root.textContent).toContain('محدَّدة')
+
+    clickTab(root, 'اللوحات')
+    await waitFor(() => root.querySelector('[data-palette-id="p1"] button') !== null)
+    ;(root.querySelector('[data-palette-id="p1"] button') as HTMLButtonElement).click()
+    await flush()
+    expect(root.textContent).toContain('محدَّدة')
+  })
 })
 
 describe('Library — الأرشيف والمهملات', () => {

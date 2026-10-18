@@ -23,6 +23,7 @@
  */
 
 import { EDITOR_CACHE_BUDGET_BYTES } from './budget'
+import { normaliseBox } from './hit-test'
 import { blurRadius, boxPassesForSigma } from './pixel-ops'
 
 import type { ObscureMode, RedactNode } from './scene'
@@ -111,11 +112,12 @@ export function planPatch(node: RedactNode, zoom: number): PatchPlan | null {
   const scale = patchScaleFor(node.mode, node.strength, zoom)
   if (scale === null) return null
 
+  const rect = normaliseBox(node.rect)
   const strength = node.strength * scale
   const margin = node.mode === 'blur' ? blurRadius(strength) : 0
 
-  const w = Math.max(1, Math.round(node.rect.width * scale))
-  const h = Math.max(1, Math.round(node.rect.height * scale))
+  const w = Math.max(1, Math.round(rect.width * scale))
+  const h = Math.max(1, Math.round(rect.height * scale))
   const width = w + margin * 2
   const height = h + margin * 2
   const bytes = width * height * 4
@@ -123,10 +125,10 @@ export function planPatch(node: RedactNode, zoom: number): PatchPlan | null {
 
   return {
     sample: {
-      x: node.rect.x - margin / scale,
-      y: node.rect.y - margin / scale,
-      w: node.rect.width + (margin * 2) / scale,
-      h: node.rect.height + (margin * 2) / scale,
+      x: rect.x - margin / scale,
+      y: rect.y - margin / scale,
+      w: rect.width + (margin * 2) / scale,
+      h: rect.height + (margin * 2) / scale,
     },
     dest: { x: margin, y: margin, w, h },
     scale,
@@ -145,15 +147,16 @@ export function planPatch(node: RedactNode, zoom: number): PatchPlan | null {
  * أن يُبطل الرقعة، ولو لم تُمَسّ عقدة الحجب نفسها.
  */
 export function patchKey(node: RedactNode, plan: PatchPlan, underlayEpoch: string): string {
+  const rect = normaliseBox(node.rect)
   return [
     node.id,
     node.mode,
     plan.strength.toFixed(4),
     plan.scale.toFixed(4),
-    Math.round(node.rect.x),
-    Math.round(node.rect.y),
-    Math.round(node.rect.width),
-    Math.round(node.rect.height),
+    Math.round(rect.x),
+    Math.round(rect.y),
+    Math.round(rect.width),
+    Math.round(rect.height),
     underlayEpoch,
   ].join('|')
 }

@@ -281,9 +281,12 @@ export function ScalePanel({
        * تقع بعدها على خلفية الصفحة نفسها بلا حدّ ولا خلفية مشتركة. فهي
        * عنصر شقيق للقسم لا طفل داخله — `Fragment` هنا على نمط `AreaSelect`.
        */}
-      <p class="rasd-ov-scl-note">
-        يبني رصد السلّم في OKLCH على شبكة إضاءة ثابتة، فتبقى كل درجة متساوية الوزن مع نظيرتها في أي
-        لون آخر.
+      <p class="rasd-ov-scl-note" dir="rtl">
+        يبني رصد السلّم في{' '}
+        <TechnicalValue kind="format" variant="inherit">
+          OKLCH
+        </TechnicalValue>{' '}
+        على شبكة إضاءة ثابتة، فتبقى كل درجة متساوية الوزن مع نظيرتها في أي لون آخر.
       </p>
     </>
   )

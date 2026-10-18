@@ -128,4 +128,17 @@ describe('egressFetch — الطلب', () => {
     const allowed = await egressAllowed('github')
     expect(allowed.ok ? 'allowed' : allowed.error.refusal).toBe('local-only')
   })
+
+  it('إلغاء الإشارة أثناء التحقّق من الصلاحيات يمنع استدعاء `fetch`', async () => {
+    await online()
+    const abort = new AbortController()
+    contains.mockImplementation(() => {
+      abort.abort()
+      return true
+    })
+    const f = fetcher()
+    const sent = await egressFetch(GITHUB, { signal: abort.signal }, f)
+    expect(sent.ok).toBe(false)
+    expect(f).not.toHaveBeenCalled()
+  })
 })

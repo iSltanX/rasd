@@ -330,12 +330,14 @@ describe('ScalePanel — عزل bidi', () => {
 })
 
 describe('ScalePanel — الجملة التفسيرية خارج بطاقة اللوحة', () => {
-  it('تُعرض بنصّها الحرفي، وعنصر شقيق للقسم لا طفل داخله', () => {
+  it('تُعرض بنصّها الحرفي وباتّجاه dir="rtl"، وعنصر شقيق للقسم لا طفل داخله', () => {
     const el = mount(<ScalePanel {...panelProps()} />)
     const note = el.querySelector('.rasd-ov-scl-note')
     expect(note?.textContent).toBe(
       'يبني رصد السلّم في OKLCH على شبكة إضاءة ثابتة، فتبقى كل درجة متساوية الوزن مع نظيرتها في أي لون آخر.',
     )
+    expect(note?.getAttribute('dir')).toBe('rtl')
+    expect(note?.querySelector('[data-kind="format"]')?.textContent).toBe('OKLCH')
     expect(panel(el).contains(note)).toBe(false)
   })
 })

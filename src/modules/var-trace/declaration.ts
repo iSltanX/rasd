@@ -137,14 +137,25 @@ export function traceVariable(
   const seen = new Set<string>()
 
   let current = name
+  let scopeEl: Element = el
+  let scopeHops = 0
 
   for (let i = 0; i < MAX_CHAIN; i++) {
     if (seen.has(current)) break
     seen.add(current)
 
-    const value = readVar(el, current, win)
-    const site = findDeclaringElement(el, current, win)
-    chain.push({ name: current, value, at: site?.at ?? null, hops: site?.hops ?? 0 })
+    let value = readVar(scopeEl, current, win)
+    if (scopeEl !== el && value.state === 'undefined') {
+      const fromStart = readVar(el, current, win)
+      if (fromStart.state !== 'undefined') {
+        scopeEl = el
+        scopeHops = 0
+        value = fromStart
+      }
+    }
+    const site = findDeclaringElement(scopeEl, current, win)
+    const totalHops = site ? scopeHops + site.hops : 0
+    chain.push({ name: current, value, at: site?.at ?? null, hops: totalHops })
 
     if (value.state === 'undefined') break
 
@@ -156,6 +167,10 @@ export function traceVariable(
         : null
     const next = rule ? referencedVar(rule.declared) : null
     if (!next) break
+    if (site) {
+      scopeHops = totalHops
+      scopeEl = site.at
+    }
     current = next
   }
 

@@ -106,6 +106,29 @@ export function wrapText(
   if (text.length === 0) return { ...EMPTY, direction: resolveDirection(text, declaredDir) }
 
   const direction = resolveDirection(text, declaredDir)
+  const paragraphs = text.split(/\r?\n/u)
+  if (paragraphs.length > 1) {
+    const lines: WrappedLine[] = []
+    let overflow = false
+    for (const para of paragraphs) {
+      if (para.length === 0) {
+        lines.push({ drawn: '', logical: '', width: 0 })
+        continue
+      }
+      const sub = wrapText(para, maxWidthPx, font, measure, metrics, direction)
+      lines.push(...sub.lines)
+      if (sub.overflow) overflow = true
+    }
+    const width = lines.reduce((max, l) => Math.max(max, l.width), 0)
+    return {
+      lines,
+      width,
+      height: lines.length * metrics.lineHeight,
+      direction,
+      overflow,
+    }
+  }
+
   const atoms = segmentAtoms(text)
 
   // بلا لفّ: سطر واحد مهما طال.
@@ -154,7 +177,13 @@ export function wrapText(
 
     // تجاوز: يُقطع قبل هذه الذرّة، وتبدأ بها سطرٌ جديد.
     flush()
-    if (!atom.breakable) current = [atom]
+    if (!atom.breakable) {
+      current = [atom]
+      if (measure(isolateAtoms(current), font) > maxWidthPx) {
+        overflow = true
+        flush()
+      }
+    }
   }
   flush()
 
@@ -292,7 +321,8 @@ export function wrapNote(node: NoteNode, measure: MeasureText, fm: FontMetrics):
  */
 export function noteBox(node: NoteNode, cache: TextLayoutCache): DeviceRect {
   const layout = cache.get(node)
-  const height = layout.height + node.paddingPx * 2
+  const tagHeight = node.tag ? 24 : 0
+  const height = layout.height + node.paddingPx * 2 + tagHeight
   return deviceRect(node.at.x, node.at.y, node.widthPx, Math.max(height, node.paddingPx * 2))
 }
 

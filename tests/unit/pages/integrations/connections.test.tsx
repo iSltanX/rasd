@@ -182,10 +182,12 @@ describe('نافذة الاتّصال', () => {
     return { env, root }
   }
 
-  it('الرمز حقل كلمة مرور، والنصّ صادقٌ عن Issues وContents', async () => {
+  it('الرمز حقل كلمة مرور، والنصّ صادقٌ عن Issues وContents، والتركيز الابتدائي ينتقل إلى داخل الحوار', async () => {
     await open()
+    const dialogEl = document.querySelector<HTMLElement>('[data-connect-dialog]')!
+    expect(dialogEl.contains(document.activeElement)).toBe(true)
     expect(document.querySelector<HTMLInputElement>('#connect-token')?.type).toBe('password')
-    const dialog = document.querySelector('[data-connect-dialog]')!.textContent ?? ''
+    const dialog = dialogEl.textContent ?? ''
     expect(dialog).toContain('يكفيه صلاحية Issues')
     expect(dialog).toContain('Contents')
     expect(dialog).toContain('يقرأ شيفرتك')

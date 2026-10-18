@@ -139,41 +139,79 @@ async function build(options: BackupOptions): Promise<Result<BackupOutcome, Back
   const images = BLOB_STORES.reduce((sum, name) => sum + library[name].length, 0)
   let seen = 0
 
-  for (const name of STORE_NAMES) {
+  const shapedByStore = new Map<StoreName, unknown[]>()
+  const unreadableBlobIds = new Set<string>()
+
+  // ١ — مخازن الصور أوّلًا: تُقرأ بايتات كل صورة قبل كتابة `captures.json` أو `references.json`،
+  // فصورةٌ تعذّرت قراءة بايتاتها لا يُكتَب سجلّ لقطتها يتيمًا في النسخة.
+  for (const name of BLOB_STORES) {
     const shaped: unknown[] = []
     let index = 0
     for (const record of library[name] as object[]) {
-      let candidate: object = record
-      let file: ArchiveEntry | null = null
-      if (isBlobStore(name)) {
-        if (options.signal?.aborted) return ok({ kind: 'cancelled' })
-        const blob = (record as { blob?: unknown }).blob
-        /*
-         * **كل صورةٍ تُقرأ هنا مرّةً واحدة:** لـCRC الحاوية، ولتُعرف قابلةً للقراءة. صورةٌ فقد المتصفّح
-         * ملفّها يرفض `arrayBuffer` قراءتها — فتُترك وتُعدّ كالسجلّ التالف، ولا تُسقط النسخة كلّها.
-         */
-        const bytes = isBlob(blob) ? await readBytes(blob) : null
-        seen += 1
-        options.onProgress?.({ done: seen, total: images })
-        if (!isBlob(blob) || bytes === null) {
-          skipped[name] += 1
-          continue
-        }
-        const entry = fileEntry(name, index + 1, blob.type)
-        candidate = { ...record, blob: { file: entry, type: blob.type, size: blob.size } }
-        file = { name: entry, data: blob, crc: crc32(bytes) }
+      if (options.signal?.aborted) return ok({ kind: 'cancelled' })
+      const blob = (record as { blob?: unknown }).blob
+      const rawId = (record as { id?: unknown }).id
+      const recordId = typeof rawId === 'string' ? rawId : ''
+      /*
+       * **كل صورةٍ تُقرأ هنا مرّةً واحدة:** لـCRC الحاوية، ولتُعرف قابلةً للقراءة. صورةٌ فقد المتصفّح
+       * ملفّها يرفض `arrayBuffer` قراءتها — فتُترك وتُعدّ كالسجلّ التالف، ولا تُسقط النسخة كلّها.
+       */
+      const bytes = isBlob(blob) ? await readBytes(blob) : null
+      seen += 1
+      options.onProgress?.({ done: seen, total: images })
+      if (!isBlob(blob) || bytes === null) {
+        if (name === 'blobs' && recordId) unreadableBlobIds.add(recordId)
+        skipped[name] += 1
+        continue
       }
+      const entry = fileEntry(name, index + 1, blob.type)
+      const candidate = { ...record, blob: { file: entry, type: blob.type, size: blob.size } }
       if (!v.is(BACKUP_RECORDS[name], candidate)) {
+        if (name === 'blobs' && recordId) unreadableBlobIds.add(recordId)
         skipped[name] += 1
         continue
       }
       shaped.push(candidate)
-      if (file) {
-        files.push(file)
-        index += 1
-      }
+      files.push({ name: entry, data: blob, crc: crc32(bytes) })
+      index += 1
       counts[name] += 1
     }
+    shapedByStore.set(name, shaped)
+  }
+
+  // ٢ — بقية المخازن، مع استبعاد اللقطات والمراجع التي تعذّرت قراءة بايتاتها أو تصادم `blobId` فيها.
+  const usedBlobIds = new Set<string>()
+  for (const name of STORE_NAMES) {
+    if (isBlobStore(name)) continue
+    const shaped: unknown[] = []
+    for (const record of library[name] as object[]) {
+      if (!v.is(BACKUP_RECORDS[name], record)) {
+        skipped[name] += 1
+        continue
+      }
+      if (name === 'captures') {
+        const capId = String((record as { id: string }).id)
+        if (unreadableBlobIds.has(capId) || usedBlobIds.has(capId)) {
+          skipped[name] += 1
+          continue
+        }
+        usedBlobIds.add(capId)
+      } else if (name === 'references') {
+        const blobId = String((record as { blobId: string }).blobId)
+        if (unreadableBlobIds.has(blobId) || usedBlobIds.has(blobId)) {
+          skipped[name] += 1
+          continue
+        }
+        usedBlobIds.add(blobId)
+      }
+      shaped.push(record)
+      counts[name] += 1
+    }
+    shapedByStore.set(name, shaped)
+  }
+
+  for (const name of STORE_NAMES) {
+    const shaped = shapedByStore.get(name) ?? []
     const json = encoder.encode(JSON.stringify(shaped))
     // ما لا تقبله الاستعادة لا يُكتب: السقف نفسه في الاتجاهين.
     if (json.length > MAX_JSON_BYTES) {
@@ -369,6 +407,7 @@ async function read(
   const counts = emptyCounts()
   const pending: ArchiveFile[] = []
   const claimed = new Set<string>()
+  const usedBlobIds = new Set<string>()
   let bytes = 0
 
   for (const name of STORE_NAMES) {
@@ -379,6 +418,14 @@ async function read(
       const key = keyOf(name, record)
       if (keys.has(key)) return invalid(`${name}: مفتاحٌ مكرّر`)
       keys.add(key)
+
+      if (name === 'captures') {
+        usedBlobIds.add(key)
+      } else if (name === 'references') {
+        const blobId = String((record as { blobId: string }).blobId)
+        if (usedBlobIds.has(blobId)) return invalid(`${name}[${i}]: تصادم blobId`)
+        usedBlobIds.add(blobId)
+      }
 
       if (isBlobStore(name)) {
         const ref = v.parse(BlobRefSchema, (record as { blob: unknown }).blob)

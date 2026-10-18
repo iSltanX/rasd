@@ -144,16 +144,24 @@ export async function createIssue(
   owner: string,
   repo: string,
   draft: IssueDraft,
+  signal?: AbortSignal,
 ): Promise<Result<GitHubIssue, GitHubError>> {
   const path = repoPath(owner, repo)
   if (!path || draft.title.trim().length === 0) return err(failure('malformed'))
   const token = await storedToken()
   if (!token.ok) return token
+  if (signal?.aborted) return err(failure('network'))
 
-  const response = await request('POST', `${path}/issues`, token.value, {
-    title: draft.title,
-    body: draft.body,
-  })
+  const response = await request(
+    'POST',
+    `${path}/issues`,
+    token.value,
+    {
+      title: draft.title,
+      body: draft.body,
+    },
+    signal,
+  )
   if (!response.ok) return response
   const body = response.value as { number?: unknown; html_url?: unknown } | null
   if (typeof body?.number !== 'number' || !isGitHubUrl(body.html_url)) {
@@ -172,6 +180,7 @@ export async function uploadAsset(
   path: string,
   bytes: Uint8Array,
   message: string,
+  signal?: AbortSignal,
 ): Promise<Result<GitHubAsset, GitHubError>> {
   const base = repoPath(owner, repo)
   const segments = path.split('/')
@@ -180,12 +189,14 @@ export async function uploadAsset(
   }
   const token = await storedToken()
   if (!token.ok) return token
+  if (signal?.aborted) return err(failure('network'))
 
   const response = await request(
     'PUT',
     `${base}/contents/${segments.map(encodeURIComponent).join('/')}`,
     token.value,
     { message, content: toBase64(bytes) },
+    signal,
   )
   if (!response.ok) return response
   const body = response.value as {
@@ -249,6 +260,7 @@ async function request(
   path: string,
   token: string,
   payload?: unknown,
+  signal?: AbortSignal,
 ): Promise<Result<unknown, GitHubError>> {
   const headers: Record<string, string> = {
     Accept: 'application/vnd.github+json',
@@ -257,7 +269,7 @@ async function request(
   }
   if (payload !== undefined) headers['Content-Type'] = 'application/json'
 
-  const init: RequestInit = { method, headers }
+  const init: RequestInit = { method, headers, ...(signal ? { signal } : {}) }
   if (payload !== undefined) init.body = JSON.stringify(payload)
   const sent = await egressFetch(`${GITHUB_API}${path}`, init)
   if (!sent.ok) return err(failure(sent.error.refusal))

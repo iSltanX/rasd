@@ -9,11 +9,13 @@ import { createTextLayoutCache } from '@/modules/editor/text-layout'
 import { isHistoryShortcut } from '@/modules/editor/typing'
 import { deviceRect } from '@/shared/geometry'
 import { err, ok } from '@/shared/result'
+import { LOCKED_MESSAGE } from '@/shared/storage/lock-state'
 
 import { ExportFlow } from '../export/ExportFlow'
 import { HandoffLauncher } from '../handoff/HandoffLauncher'
 import { CaptureShare } from '../share/CaptureShare'
 import { shareRequested } from '../share/param'
+import { useLockStatus } from '../shell/lock/use-lock-status'
 
 import { buildRenderStyle } from './colors'
 import {
@@ -69,8 +71,15 @@ export function Editor(): JSX.Element {
     | { kind: 'ready'; context: EditorContext }
     | { kind: 'error'; message: string }
   >({ kind: 'loading' })
+  const { status: lock } = useLockStatus()
+  const locked = lock?.mode === 'locked'
 
   useEffect(() => {
+    if (locked) {
+      setState({ kind: 'error', message: LOCKED_MESSAGE })
+      return
+    }
+
     const captureId = captureIdFromLocation(window.location.href)
     if (!captureId) {
       setState({
@@ -80,6 +89,7 @@ export function Editor(): JSX.Element {
       return
     }
 
+    setState({ kind: 'loading' })
     let live = true
     let loaded: EditorContext | null = null
 
@@ -101,7 +111,7 @@ export function Editor(): JSX.Element {
       live = false
       if (loaded) releaseContext(loaded)
     }
-  }, [])
+  }, [locked])
 
   if (state.kind === 'loading') return <NotFound message="جارٍ الفتح…" tone="loading" />
   if (state.kind === 'error') return <NotFound message={state.message} tone="error" />
@@ -222,16 +232,16 @@ function Loaded({ context }: { context: EditorContext }): JSX.Element {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [history])
+  }, [history, exporting])
 
   /*
-   * ⎋ تُنهي وضع الاقتصاص.
+   * ⎋ تُنهي وضع الاقتصاص أو الحجب وتعود إلى التحديد.
    *
    * زرّ الشريط يحمل شارة «Esc» — ووعدُ مفتاحٍ لا يعمل أسوأ من غياب
    * المفتاح: المستخدم يجرّبه، فلا يقع شيء، فيفقد ثقته بما يقرأ.
    */
   useEffect(() => {
-    if (tool !== 'crop') return
+    if (tool !== 'crop' && tool !== 'redact') return
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       const target = e.target
@@ -540,7 +550,7 @@ function Loaded({ context }: { context: EditorContext }): JSX.Element {
             history={history}
             selection={selection}
             palette={style.palette}
-            onChange={() => bump((n) => n + 1)}
+            onChange={onSceneChanged}
             onExit={() => setTool('select')}
           />
         ) : null

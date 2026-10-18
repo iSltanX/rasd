@@ -137,11 +137,12 @@ function rawBounds(node: SceneNode, measure?: MeasureBox): DeviceRect {
       const measured = measure?.(node)
       if (measured) return normalise(measured)
       const lines = 2 + Math.ceil(node.body.length / 40)
+      const tagHeight = node.tag ? 24 : 0
       return deviceRect(
         node.at.x,
         node.at.y,
         node.widthPx,
-        node.paddingPx * 2 + lines * node.font.sizePx * 1.4,
+        node.paddingPx * 2 + lines * node.font.sizePx * 1.4 + tagHeight,
       )
     }
     case 'measure':

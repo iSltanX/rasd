@@ -14,12 +14,12 @@ import { errText, ok, type Result } from '@/shared/result'
 import {
   captures,
   colors,
+  deleteProjectWithReassign,
   guides,
-  issues,
   palettes,
   projects,
   references,
-  updateIssues,
+  updateProject,
 } from '@/shared/storage/repository'
 
 import type { ProjectRecord } from '@/shared/storage/schema'
@@ -57,9 +57,7 @@ export async function renameProject(
   name: string,
   now = Date.now(),
 ): Promise<Result<null>> {
-  const found = await projects.get(id)
-  if (!found.ok) return found
-  const written = await projects.put({ ...found.value, name, updatedAt: now })
+  const written = await updateProject(id, (found) => ({ ...found, name, updatedAt: now }))
   if (!written.ok) return written
   return ok(null)
 }
@@ -69,9 +67,7 @@ export async function setProjectColor(
   color: string,
   now = Date.now(),
 ): Promise<Result<null>> {
-  const found = await projects.get(id)
-  if (!found.ok) return found
-  const written = await projects.put({ ...found.value, color, updatedAt: now })
+  const written = await updateProject(id, (found) => ({ ...found, color, updatedAt: now }))
   if (!written.ok) return written
   return ok(null)
 }
@@ -154,100 +150,8 @@ export async function moveGuidesToProject(
   return ok(moved)
 }
 
-/** ينقل كل ما يشير إلى `fromProjectId` في مخزن واحد إلى `toProjectId` — خطوة واحدة من ستّ. */
-async function reassignCaptures(
-  fromProjectId: string,
-  toProjectId: string | null,
-): Promise<Result<null>> {
-  const found = await captures.byIndex('projectId', fromProjectId)
-  if (!found.ok) return found
-  for (const record of found.value) {
-    const written = await captures.put({ ...record, projectId: toProjectId })
-    if (!written.ok) return written
-  }
-  return ok(null)
-}
-
-async function reassignColors(
-  fromProjectId: string,
-  toProjectId: string | null,
-): Promise<Result<null>> {
-  const found = await colors.byIndex('projectId', fromProjectId)
-  if (!found.ok) return found
-  for (const record of found.value) {
-    const written = await colors.put({ ...record, projectId: toProjectId })
-    if (!written.ok) return written
-  }
-  return ok(null)
-}
-
-async function reassignPalettes(
-  fromProjectId: string,
-  toProjectId: string | null,
-): Promise<Result<null>> {
-  const found = await palettes.byIndex('projectId', fromProjectId)
-  if (!found.ok) return found
-  for (const record of found.value) {
-    const written = await palettes.put({ ...record, projectId: toProjectId })
-    if (!written.ok) return written
-  }
-  return ok(null)
-}
-
-async function reassignReferences(
-  fromProjectId: string,
-  toProjectId: string | null,
-): Promise<Result<null>> {
-  const found = await references.byIndex('projectId', fromProjectId)
-  if (!found.ok) return found
-  for (const record of found.value) {
-    const written = await references.put({ ...record, projectId: toProjectId })
-    if (!written.ok) return written
-  }
-  return ok(null)
-}
-
-async function reassignGuides(
-  fromProjectId: string,
-  toProjectId: string | null,
-): Promise<Result<null>> {
-  const found = await guides.byIndex('projectId', fromProjectId)
-  if (!found.ok) return found
-  for (const record of found.value) {
-    const written = await guides.put({ ...record, projectId: toProjectId })
-    if (!written.ok) return written
-  }
-  return ok(null)
-}
-
 /**
- * المشكلات (`STAGES/32`) كأخواتها — ولكن في معاملة واحدة بـ`updateIssues`: الخلفية قد تكتب نتيجة فحصٍ على
- * المشكلة نفسها في اللحظة ذاتها، وكتابةٌ عمياء فوقها تُضيّع حدثًا من تاريخها. وبلا هذه الخطوة كانت مشكلات
- * المشروع المحذوف تبقى بمعرّفٍ ميّت: لا يطابقها مرشّح مشروعٍ ولا «بلا مشروع» (المراجعة المستقلّة).
- */
-async function reassignIssues(
-  fromProjectId: string,
-  toProjectId: string | null,
-): Promise<Result<null>> {
-  const found = await issues.byIndex('projectId', fromProjectId)
-  if (!found.ok) return found
-  const at = Date.now()
-  const written = await updateIssues(
-    found.value.map((issue) => issue.id),
-    (issue) =>
-      issue.projectId === fromProjectId
-        ? { ...issue, projectId: toProjectId, updatedAt: at }
-        : null,
-  )
-  return written.ok ? ok(null) : written
-}
-
-/**
- * يحذف مشروعًا وينقل محتواه أوّلًا — بالترتيب: كل مخزن ثم حذف سجلّ المشروع
- * نفسه أخيرًا. الترتيب مقصود: لو حُذف سجلّ المشروع أوّلًا ثم فشل نقل محتوى
- * لاحقًا، تبقى لقطات تشير إلى معرّف مشروع لم يعد له وجود — سجلّات يتيمة
- * بصمت. النقل أوّلًا يعني أن أسوأ فشل ممكن مشروعٌ لم يُحذف بعد، لا محتوًى
- * تائه.
+ * يحذف مشروعًا وينقل محتواه أوّلًا في معاملة ذرّية واحدة (`deleteProjectWithReassign`).
  *
  * `toProjectId === id` (نقل مشروع إلى نفسه) يُرفَض صراحةً — لا تناقض صامت.
  */
@@ -259,18 +163,5 @@ export async function deleteProject(
     return errText('invalid-data', 'لا يمكن نقل محتوى مشروع إلى نفسه.')
   }
 
-  const steps = [
-    reassignCaptures,
-    reassignColors,
-    reassignPalettes,
-    reassignReferences,
-    reassignGuides,
-    reassignIssues,
-  ]
-  for (const step of steps) {
-    const result = await step(id, moveContentTo)
-    if (!result.ok) return result
-  }
-
-  return projects.remove(id)
+  return deleteProjectWithReassign(id, moveContentTo)
 }

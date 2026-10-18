@@ -17,6 +17,7 @@ import { attempt } from '../result'
 export const LOCK_KEY = 'rasd:lock'
 export const UNLOCK_KEY = 'rasd:unlocked'
 export const ATTEMPTS_KEY = 'rasd:lock-attempts'
+export const LOCKED_MESSAGE = 'المكتبة مقفلة — افتحها برمزها أوّلًا.'
 
 /** مُتحقِّق الرمز — لا الرمز ولا مفتاحٌ قابل للاستعمال (ADR 0043 §2). القيم الثنائية base64. */
 export interface LockRecord {

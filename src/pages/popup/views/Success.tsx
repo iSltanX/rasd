@@ -9,8 +9,9 @@ export interface SuccessAction {
   icon: IconName
   label: string
   onClick: () => void
-  /** معطَّل بسبب مكتوب في الزرّ نفسه — ميزة محرّكها في مرحلة لاحقة. */
-  soon?: boolean
+  /** معطَّل لسبب سياقي (مثل عدم الحفظ في التصفّح المتخفّي). */
+  disabled?: boolean
+  disabledReason?: string
 }
 
 export interface SuccessProps {
@@ -18,6 +19,8 @@ export interface SuccessProps {
   thumbUrl: string | null
   /** أربعة إجراءات بترتيب القراءة: تعليق، مقارنة، نسخ، مشاركة. */
   actions: readonly SuccessAction[]
+  /** هل حُفظت اللقطة محليًّا؟ (`false` عند التصفّح المتخفّي بنمط عدم الحفظ). */
+  saved?: boolean
   /** رسالة قصيرة بعد إجراء (نُسخت، أو تعذّر النسخ). */
   notice?: string | null
   onOpenLibrary: () => void
@@ -27,14 +30,25 @@ export interface SuccessProps {
  * `popup / success` (`53:174`) — تظهر بعد اكتمال التقاط، لا من دالّة اختيار الحالة.
  * الشارة والعنوان في بداية السطر، ثم المعاينة، ثم أربعة أزرار ثانوية، ثم «افتح في المكتبة».
  */
-export function Success({ thumbUrl, actions, notice, onOpenLibrary }: SuccessProps): JSX.Element {
+export function Success({
+  thumbUrl,
+  actions,
+  saved = true,
+  notice,
+  onOpenLibrary,
+}: SuccessProps): JSX.Element {
+  const effectiveNotice =
+    notice ??
+    (!saved ? 'الحفظ معطَّل في التصفّح المتخفّي — الإجراءات المعطَّلة تتطلّب لقطةً محفوظة.' : null)
   return (
     <div class={styles.state}>
       <div class={styles.head}>
         <span class={styles.badge} aria-hidden="true">
           <Icon name="check" size="xs" />
         </span>
-        <p class={`${styles.title} t-arabic-ui-m-strong`}>حُفظت اللقطة</p>
+        <p class={`${styles.title} t-arabic-ui-m-strong`}>
+          {saved ? 'حُفظت اللقطة' : 'اكتمل الالتقاط دون حفظ'}
+        </p>
       </div>
 
       <div class={styles.preview} aria-hidden="true">
@@ -56,18 +70,19 @@ export function Success({ thumbUrl, actions, notice, onOpenLibrary }: SuccessPro
             variant="secondary"
             size="m"
             icon={a.icon}
-            state={a.soon ? 'disabled' : 'default'}
+            state={a.disabled ? 'disabled' : 'default'}
+            title={a.disabled ? a.disabledReason : undefined}
             class={styles.action}
             onClick={a.onClick}
           >
-            {a.soon ? `${a.label} · قريبًا` : a.label}
+            {a.label}
           </Button>
         ))}
       </div>
 
-      {notice ? (
+      {effectiveNotice ? (
         <p class={`${styles.notice} t-arabic-ui-xs`} role="status">
-          {notice}
+          {effectiveNotice}
         </p>
       ) : null}
 

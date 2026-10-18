@@ -159,4 +159,53 @@ describe('Grid', () => {
     expect(onNeedThumbnail).not.toHaveBeenCalledWith('a')
     expect(container.querySelector('img')?.getAttribute('src')).toBe('blob:cached')
   })
+
+  it('يطلب مصغَّرات العناصر الجديدة حين تتغيّر مصفوفة `records` (فرز أو تصفية) مع بقاء `startIndex`/`endIndex` ثابتين', async () => {
+    stubViewportSize(1000, 600)
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    const onNeedThumbnail = vi.fn()
+
+    render(
+      <Grid
+        records={[capture('a'), capture('b')]}
+        thumbnailUrls={
+          new Map([
+            ['a', 'blob:a'],
+            ['b', 'blob:b'],
+          ])
+        }
+        onNeedThumbnail={onNeedThumbnail}
+        projectNames={{}}
+        selection={new Set()}
+        onToggleSelect={vi.fn()}
+        onOpen={vi.fn()}
+      />,
+      container,
+    )
+    await flush()
+    expect(onNeedThumbnail).not.toHaveBeenCalled()
+
+    // تغيّر الفرز أو المرشّح: نفس عدد العناصر ونفس نافذة [0, 2)، لكن بعناصر جديدة لم تُحمَّل مصغّراتها بعد
+    render(
+      <Grid
+        records={[capture('c'), capture('d')]}
+        thumbnailUrls={
+          new Map([
+            ['a', 'blob:a'],
+            ['b', 'blob:b'],
+          ])
+        }
+        onNeedThumbnail={onNeedThumbnail}
+        projectNames={{}}
+        selection={new Set()}
+        onToggleSelect={vi.fn()}
+        onOpen={vi.fn()}
+      />,
+      container,
+    )
+    await flush()
+    expect(onNeedThumbnail).toHaveBeenCalledWith('c')
+    expect(onNeedThumbnail).toHaveBeenCalledWith('d')
+  })
 })

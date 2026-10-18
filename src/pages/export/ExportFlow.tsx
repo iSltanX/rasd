@@ -295,28 +295,30 @@ export function ExportFlow(props: ExportFlowProps): JSX.Element {
    */
   const onCopy = (): void => {
     const run = runBake(CLIPBOARD_FORMAT, 'max')
-    void copyBaked(run.bytes).then((copied) => {
-      if (!copied.ok) setError(copied.error.message)
-    })
-    void run.done.then((result) => {
+    const copiedPromise = copyBaked(run.bytes)
+    void Promise.all([copiedPromise, run.done]).then(([copied, result]) => {
       setRunning(false)
       if (!result.ok) {
         if (result.error.code !== 'cancelled') setError(result.error.message)
         return
       }
-      setDone({
+      if (!copied.ok) {
+        setError(copied.error.message)
+        return
+      }
+      setDone((prev) => ({
         report: result.value.report,
         scale,
         filename: exportFilename(props.capture.title, scale, result.value.report.format),
-        delivered: null,
-        note: null,
+        delivered: prev?.delivered ?? null,
+        note: prev?.note ?? null,
         signals: collectSignals({
           scene: props.scene,
           layout: props.layout,
           report: result.value.report,
         }),
         url: keepUrl(result.value.blob),
-      })
+      }))
     })
   }
 

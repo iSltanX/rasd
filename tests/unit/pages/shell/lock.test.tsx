@@ -4,17 +4,18 @@ import { render } from 'preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createBackup } from '@/modules/backup/backup'
-import { enableLock, lockStatus } from '@/modules/privacy/lock'
+import { enableLock, lockNow, lockStatus } from '@/modules/privacy/lock'
 import { Library } from '@/pages/library/Library'
 import { BackupDialog } from '@/pages/settings/parts/data/BackupDialog'
 import { RestoreDialog } from '@/pages/settings/parts/data/RestoreDialog'
 import { LockRow } from '@/pages/settings/parts/lock/LockRow'
 import { mismatched } from '@/pages/settings/parts/lock/SetupDialog'
+import { AppShell } from '@/pages/shell/AppShell'
 import { minutesText } from '@/pages/shell/lock/lock-text'
 import { stripIsolates } from '@/shared/bidi/isolate'
 import { closeDatabase, setIncognitoWritePolicy } from '@/shared/storage/db'
 import { forgetLockSnapshot } from '@/shared/storage/lock-state'
-import { captures, putCaptureWithBlob } from '@/shared/storage/repository'
+import { captures, projects, putCaptureWithBlob } from '@/shared/storage/repository'
 import { DB_NAME, type CaptureRecord } from '@/shared/storage/schema'
 
 import type * as Kdf from '@/modules/privacy/kdf'
@@ -231,6 +232,31 @@ describe('صفّ «قفل المكتبة» في الخصوصية', () => {
     await vi.waitFor(() => expect(query('[data-lock-mode="off"]')).not.toBeNull(), {
       timeout: 3000,
     })
+  })
+
+  it('«اقفل الآن» يمسح أسماء المشاريع وعدّادات الشريط الجانبي في AppShell فورًا', async () => {
+    expect(
+      (
+        await projects.put({
+          id: 'p-secret',
+          name: 'مشروع سرّي للغاية',
+          color: 'violet',
+          createdAt: 1,
+          updatedAt: 1,
+        })
+      ).ok,
+    ).toBe(true)
+    expect((await enableLock(CODE, { iterations: 1000 })).ok).toBe(true)
+
+    mount(
+      <AppShell activeId="settings">
+        <LockRow />
+      </AppShell>,
+    )
+    await vi.waitFor(() => expect(text()).toContain('مشروع سرّي للغاية'))
+
+    await lockNow()
+    await vi.waitFor(() => expect(text()).not.toContain('مشروع سرّي للغاية'))
   })
 })
 

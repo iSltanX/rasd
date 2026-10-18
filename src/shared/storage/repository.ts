@@ -8,7 +8,7 @@
 import { guideSteps, stepTextFrom } from '../guide-schema'
 import { errWith, ok, type Result } from '../result'
 
-import { database, guardWrite, withDb, withDbForErase } from './db'
+import { database, guardWrite, incognitoWritesBlocked, withDb, withDbForErase } from './db'
 
 import type { IssueRecord } from '../issue-schema'
 import type {
@@ -357,16 +357,32 @@ export async function deleteReferenceWithBlob(id: string, blobId: string): Promi
 export async function deleteCaptureWithBlob(id: string): Promise<Result<null>> {
   return withDb(async (db) => {
     const tx = db.transaction(
-      ['captures', 'blobs', 'annotations', 'thumbnails', 'guides'],
+      ['captures', 'blobs', 'annotations', 'thumbnails', 'guides', 'tags'],
       'readwrite',
     )
+    const captureStore = tx.objectStore('captures')
     const guideStore = tx.objectStore('guides')
+    const tagStore = tx.objectStore('tags')
+    const existingCapture = await captureStore.get(id)
     const affected = (await guideStore.getAll()).filter((guide) => guide.captureIds.includes(id))
+    const tagUpdates: Promise<unknown>[] = []
+    if (existingCapture && existingCapture.tags.length > 0) {
+      for (const tagName of new Set(existingCapture.tags)) {
+        const tagRecord = await tagStore.get(tagName)
+        if (!tagRecord) continue
+        if (tagRecord.count <= 1) {
+          tagUpdates.push(tagStore.delete(tagName))
+        } else {
+          tagUpdates.push(tagStore.put({ name: tagName, count: tagRecord.count - 1 }))
+        }
+      }
+    }
     await Promise.all([
-      tx.objectStore('captures').delete(id),
+      captureStore.delete(id),
       tx.objectStore('blobs').delete(id),
       tx.objectStore('annotations').delete(id),
       tx.objectStore('thumbnails').delete(id),
+      ...tagUpdates,
       ...affected.map((guide) => {
         const kept = guideSteps(guide).filter((step) => step.captureId !== id)
         return guideStore.put({
@@ -378,6 +394,92 @@ export async function deleteCaptureWithBlob(id: string): Promise<Result<null>> {
       tx.done,
     ])
     return null
+  })
+}
+
+/**
+ * يقرأ مشروعًا ويكتب ما يُرجعه `apply` له في معاملة واحدة، فلا يتسابق تعديل الاسم وتعديل اللون.
+ */
+export async function updateProject(
+  id: string,
+  apply: (project: RasdDB['projects']['value']) => RasdDB['projects']['value'],
+): Promise<Result<RasdDB['projects']['value']>> {
+  const guard = await guardWrite(0)
+  if (!guard.ok) return guard
+  const written = await withDb(async (db) => {
+    const tx = db.transaction('projects', 'readwrite')
+    try {
+      const current = await tx.store.get(id)
+      if (!current) {
+        await tx.done
+        return null
+      }
+      const next = apply(current)
+      await tx.store.put(next)
+      await tx.done
+      return next
+    } catch (thrown) {
+      abortQuietly(tx)
+      throw thrown
+    }
+  })
+  if (!written.ok) return written
+  if (written.value === null) return errWith('not-found', `projects/${id}`)
+  return ok(written.value)
+}
+
+/**
+ * يحذف مشروعًا وينقل محتواه إلى `toProjectId` في معاملة واحدة، دون حارس امتلاء الحصّة (`assertWritable`)
+ * لأنّ حذف المشروع يقلّص البيانات ولا يزيدها — فيبقى متاحًا للمستخدم عند امتلاء التخزين.
+ */
+export async function deleteProjectWithReassign(
+  id: string,
+  toProjectId: string | null,
+): Promise<Result<null>> {
+  if (incognitoWritesBlocked()) {
+    return errWith('incognito-blocked', 'الحفظ التلقائي معطَّل في التصفّح الخاص')
+  }
+  return withDb(async (db) => {
+    const tx = db.transaction(
+      ['projects', 'captures', 'colors', 'palettes', 'references', 'guides', 'issues'],
+      'readwrite',
+    )
+    try {
+      const captureStore = tx.objectStore('captures')
+      for (const record of await captureStore.index('projectId').getAll(id)) {
+        await captureStore.put({ ...record, projectId: toProjectId })
+      }
+      const colorStore = tx.objectStore('colors')
+      for (const record of await colorStore.index('projectId').getAll(id)) {
+        await colorStore.put({ ...record, projectId: toProjectId })
+      }
+      const paletteStore = tx.objectStore('palettes')
+      for (const record of await paletteStore.index('projectId').getAll(id)) {
+        await paletteStore.put({ ...record, projectId: toProjectId })
+      }
+      const refStore = tx.objectStore('references')
+      for (const record of await refStore.index('projectId').getAll(id)) {
+        await refStore.put({ ...record, projectId: toProjectId })
+      }
+      const guideStore = tx.objectStore('guides')
+      for (const record of await guideStore.index('projectId').getAll(id)) {
+        await guideStore.put({ ...record, projectId: toProjectId })
+      }
+
+      const issueStore = tx.objectStore('issues')
+      const projectIssues = await issueStore.index('projectId').getAll(id)
+      const at = Date.now()
+      for (const issue of projectIssues) {
+        await issueStore.put({ ...issue, projectId: toProjectId, updatedAt: at })
+      }
+
+      await tx.objectStore('projects').delete(id)
+      await tx.done
+      return null
+    } catch (thrown) {
+      abortQuietly(tx)
+      throw thrown
+    }
   })
 }
 

@@ -16,7 +16,7 @@
  * البلاغ، والنافذة تعرضه نجاحًا ولا تدّعي أنه أُلغي.
  */
 
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 
 import { parseRepoRef } from '@/modules/export/integrations/github'
 import {
@@ -39,7 +39,7 @@ import { Spinner } from '@/ui/components/Spinner/Spinner'
 import { cx } from '@/ui/cx'
 import { Icon } from '@/ui/icons/Icon'
 import { TechnicalValue } from '@/ui/TechnicalValue'
-import { useFocusTrap } from '@/ui/use-focus-trap'
+import { focusableIn, useFocusTrap } from '@/ui/use-focus-trap'
 
 import sheet from '../export/export.module.css'
 
@@ -141,6 +141,14 @@ export function IssueComposer(props: IssueComposerProps): JSX.Element {
     },
     [],
   )
+
+  useLayoutEffect(() => {
+    const root = dialog.current
+    if (!root) return
+    if (document.activeElement instanceof Node && root.contains(document.activeElement)) return
+    const items = focusableIn(root)
+    ;(items[0] ?? root).focus()
+  }, [phase.kind])
 
   // حالة الاتّصال والتفضيلات — محلّيّتان. بلا شبكة.
   useEffect(() => {

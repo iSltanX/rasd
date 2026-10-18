@@ -110,6 +110,12 @@ describe('الإصلاح 4 — التهريب السداسي العشري ينت
     expect(unescapeIdent('\\31 \\/2')).toBe('1/2')
     expect(unescapeIdent('\\0000e9')).toBe('é')
   })
+
+  it('unescapeIdent يستبدل نقاط الترميز الخارجة عن Unicode أو الصفرية أو البديلة بـ U+FFFD دون رمي RangeError', () => {
+    expect(unescapeIdent('\\ffffff')).toBe('\uFFFD')
+    expect(unescapeIdent('\\0 ')).toBe('\uFFFD')
+    expect(unescapeIdent('\\d800 ')).toBe('\uFFFD')
+  })
 })
 
 describe('bucketsFor', () => {
@@ -122,6 +128,11 @@ describe('bucketsFor', () => {
 
   it('بلا معرّف ولا أصناف', () => {
     expect(bucketsFor(document.createElement('p'))).toEqual([CATCH_ALL, 'p'])
+  })
+
+  it('يطابق دلو عناصر SVG ذات الأسماء المركّبة (`foreignObject` · `linearGradient`)', () => {
+    const svgFo = document.createElementNS('http://www.w3.org/2000/svg', 'foreignObject')
+    expect(bucketsFor(svgFo)).toContain(bucketKey('foreignObject'))
   })
 })
 

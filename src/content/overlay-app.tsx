@@ -241,6 +241,10 @@ export interface OverlayAppProps {
   /** «سجّلها مشكلة» على النتيجة المختارة — يفتح النموذج على عنصرها. */
   onLogAuditIssue?: () => void
   onOpenIssuesLibrary?: () => void
+  /** يُطلَب حين يغلق المستخدم لوحة المقارنة كي يُحرَّر `objectUrl` للمرجع. */
+  onClearReference?: () => void
+  /** إشارة العدّ التنازلي المشتركة مع المضيف لإخماد التفاعل وإلغاء العدّ بـ `Esc`. */
+  countdown?: Signal<number | null>
   /** لقطة الإحداثيات الحيّة — تُقرأ عند كل إطار مزامنة. */
   space: Signal<CoordSpace>
   /** ثوانٍ التأجيل من الإعدادات؛ صفر يعني التقاطًا فوريًا. */
@@ -256,6 +260,7 @@ function AreaLayer({
   space,
   delaySeconds,
   pendingViewport,
+  countdown: externalCountdown,
   onCapture,
 }: Omit<
   OverlayAppProps,
@@ -271,6 +276,7 @@ function AreaLayer({
   | 'onCompareUseLastCapture'
   | 'onCompareDropImage'
   | 'onComparePasteImage'
+  | 'onClearReference'
   | 'fullPage'
   | 'onCancelFullPage'
   | 'viewportGallery'
@@ -278,7 +284,8 @@ function AreaLayer({
   | 'onCloseViewportGallery'
   | 'onViewportGalleryDropImage'
 >) {
-  const countdown = useSignal<number | null>(null)
+  const localCountdown = useSignal<number | null>(null)
+  const countdown = externalCountdown ?? localCountdown
 
   const rect = area.state.rect.value
   const phase = area.state.phase.value
@@ -878,6 +885,7 @@ function CompareLayer({
   space,
   onUseLastCapture,
   onDropImage,
+  onClearReference,
   viewportGallery,
   onOpenViewportGallery,
   onCloseViewportGallery,
@@ -889,6 +897,7 @@ function CompareLayer({
   space: Signal<CoordSpace>
   onUseLastCapture?: () => void
   onDropImage?: (file: File) => void
+  onClearReference?: () => void
   viewportGallery: readonly ViewportGalleryCard[] | null
   onOpenViewportGallery?: () => void
   onCloseViewportGallery?: () => void
@@ -940,6 +949,10 @@ function CompareLayer({
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!compare.state.reference.peek()) return
+      const inSplitHandle = event
+        .composedPath()
+        .some((node) => node instanceof Element && node.classList.contains('rasd-ov-split-handle'))
+      if (inSplitHandle) return
       const step = event.shiftKey ? NUDGE_STEP_FAST_PX : NUDGE_STEP_PX
       const moves: Record<string, [number, number]> = {
         ArrowUp: [0, -step],
@@ -1006,7 +1019,7 @@ function CompareLayer({
             onSetDisplayMode={(next) => compare.setDisplayMode(next)}
             onOpacityChange={(percent) => compare.setOpacity(percent)}
             onSplitPositionChange={(percent) => compare.setSplitPosition(percent)}
-            onClose={() => compare.setReference(null)}
+            onClose={() => (onClearReference ? onClearReference() : compare.setReference(null))}
             diff={diff?.result ?? null}
             diffBusy={diff?.busy ?? false}
             diffError={diff?.error ?? null}
@@ -1484,6 +1497,7 @@ function OverlayApp(props: OverlayAppProps): JSX.Element | null {
             ? { onUseLastCapture: props.onCompareUseLastCapture }
             : {})}
           {...(props.onCompareDropImage ? { onDropImage: props.onCompareDropImage } : {})}
+          {...(props.onClearReference ? { onClearReference: props.onClearReference } : {})}
           {...(props.onOpenViewportGallery
             ? { onOpenViewportGallery: props.onOpenViewportGallery }
             : {})}
@@ -1516,6 +1530,7 @@ function OverlayApp(props: OverlayAppProps): JSX.Element | null {
         space={props.space}
         delaySeconds={props.delaySeconds}
         pendingViewport={props.pendingViewport}
+        {...(props.countdown ? { countdown: props.countdown } : {})}
         onCapture={props.onCapture}
       />
       {dock}
@@ -1616,6 +1631,7 @@ export function mountOverlayApp(layer: HTMLElement, props: OverlayAppProps): Mou
       props.compare.onPointerMove(e)
       return
     }
+    if (props.countdown?.peek() !== null && props.countdown?.peek() !== undefined) return
     props.area.handlers.onPointerMove(e)
   }
   const onUp = (e: PointerEvent) => {
@@ -1633,6 +1649,7 @@ export function mountOverlayApp(layer: HTMLElement, props: OverlayAppProps): Mou
       props.compare.onPointerUp(onBackground(e) ? e : undefined)
       return
     }
+    if (props.countdown?.peek() !== null && props.countdown?.peek() !== undefined) return
     props.area.handlers.onPointerUp(e)
   }
   const onDown = (e: PointerEvent) => {
@@ -1665,6 +1682,7 @@ export function mountOverlayApp(layer: HTMLElement, props: OverlayAppProps): Mou
      * يصل سليمًا — والفرق أن الحركة لا تمرّ بـ`onDown`.
      */
     if (props.mode.value === 'colour') return
+    if (props.countdown?.peek() !== null && props.countdown?.peek() !== undefined) return
     // نقرة على خلفية الطبقة (لا على مقبض ولا على جسم التحديد) تبدأ سحبًا
     // جديدًا. المقابض توقف الانتشار بنفسها.
     if (onBackground(e)) props.area.handlers.onPointerDown(e)

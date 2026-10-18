@@ -146,7 +146,10 @@ export interface BaseSource {
 function beginFrame(layer: Layer, camera: Camera): void {
   const { ctx, backingScale } = layer
   ctx.setTransform(1, 0, 0, 1, 0, 0)
-  ctx.clearRect(0, 0, layer.cssWidth * backingScale, layer.cssHeight * backingScale)
+  const canvas = (ctx as { canvas?: { width?: number; height?: number } }).canvas
+  const w = Math.max(Math.ceil(layer.cssWidth * backingScale), canvas?.width ?? 0)
+  const h = Math.max(Math.ceil(layer.cssHeight * backingScale), canvas?.height ?? 0)
+  ctx.clearRect(0, 0, w, h)
   const s = camera.zoom * backingScale
   ctx.setTransform(s, 0, 0, s, camera.tx * backingScale, camera.ty * backingScale)
   // حارس: لا مرشِّح على مسار العرض إطلاقًا — انظر ترويسة الملفّ.
@@ -190,10 +193,12 @@ export function paintBase(layer: Layer, src: BaseSource, frame: Frame): void {
  * لا يمكن أن يقع — لا لأن أحدًا انتبه، بل لأن الدالّة لا تملك ما تقرأ منه.
  */
 export function paintAnnotations(layer: Layer, plan: RenderPlan, frame: Frame): RenderStats {
-  const { ctx } = layer
-  beginFrame(layer, frame.camera)
+  const { ctx, backingScale } = layer
 
   if (plan.mode === 'partial') {
+    const s = frame.camera.zoom * backingScale
+    ctx.setTransform(s, 0, 0, s, frame.camera.tx * backingScale, frame.camera.ty * backingScale)
+    ctx.filter = 'none'
     ctx.save()
     ctx.beginPath()
     for (const rect of plan.dirty) {
@@ -201,6 +206,12 @@ export function paintAnnotations(layer: Layer, plan: RenderPlan, frame: Frame): 
       ctx.rect(r.x, r.y, r.width, r.height)
     }
     ctx.clip()
+    for (const rect of plan.dirty) {
+      const r = snapToPixel(rect)
+      ctx.clearRect(r.x, r.y, r.width, r.height)
+    }
+  } else {
+    beginFrame(layer, frame.camera)
   }
 
   const draw: DrawContext = {

@@ -90,6 +90,9 @@ export async function egressFetch(
 
   const allowed = await egressAllowed(service.id)
   if (!allowed.ok) return allowed
+  if (init.signal?.aborted) {
+    return err({ refusal: 'network', service: service.id, detail: 'AbortError' })
+  }
 
   try {
     const response = await fetcher(url, {

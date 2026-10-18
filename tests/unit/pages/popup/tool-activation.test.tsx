@@ -284,4 +284,45 @@ describe('Popup — إلغاء الالتقاط الكامل', () => {
 
     await vi.waitFor(() => expect(close).toHaveBeenCalledTimes(1))
   })
+
+  it('بثّ `done` أو `failed` لمهمّة تبويبٍ آخر لا يقلب نافذة هذا التبويب إلى نجاحٍ أو خطأ', async () => {
+    const root = await mountPopup(LOAD)
+
+    jobChannel().host.postMessage({ kind: 'done', result: { id: 'c1', width: 800, height: 4000 } })
+    jobChannel().host.postMessage({ kind: 'failed', code: 'cancelled', message: 'أُلغي الالتقاط.' })
+    jobChannel().host.postMessage({ kind: 'failed', code: 'handler-failed', message: 'فشل.' })
+    await new Promise((r) => setTimeout(r, 50))
+
+    expect(root.querySelector('[data-popup-state]')?.getAttribute('data-popup-state')).toBe(
+      'default',
+    )
+    expect(root.textContent).not.toContain('حُفظت اللقطة')
+    expect(root.textContent).not.toContain('لم تُحفظ')
+  })
+
+  it('اكتمال الالتقاط بلا معرّف (التصفّح المتخفّي `no-save`) يعرض عدم الحفظ ويعطّل الإجراءات التي تتطلّب لقطة محفوظة بسبب واضح بدل «قريبًا» أو فتح محرّر فارغ', async () => {
+    const root = await mountPopup(CAPTURING)
+
+    jobChannel().host.postMessage({ kind: 'done', result: { width: 1200, height: 3000 } })
+
+    await vi.waitFor(() =>
+      expect(root.querySelector('[data-popup-state]')?.getAttribute('data-popup-state')).toBe(
+        'success',
+      ),
+    )
+    expect(root.textContent).not.toContain('حُفظت اللقطة')
+    expect(root.textContent).not.toContain('محفوظة محليًا')
+    expect(root.textContent).not.toContain('قريبًا')
+    expect(root.textContent).toContain('دون حفظ')
+    expect(root.textContent).toContain('التصفّح المتخفّي')
+
+    const annotateBtn = button(root, 'تعليق')!
+    const copyBtn = button(root, 'نسخ')!
+    const shareBtn = button(root, 'مشاركة')!
+    expect(annotateBtn.disabled).toBe(true)
+    expect(copyBtn.disabled).toBe(true)
+    expect(shareBtn.disabled).toBe(true)
+    annotateBtn.click()
+    expect(send).not.toHaveBeenCalledWith('page/open', expect.anything())
+  })
 })

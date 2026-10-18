@@ -507,6 +507,23 @@ describe('observeIssue — التباين', () => {
     })
   })
 
+  it('عنصر `display: contents` ذو نصّ مباشر داخل أبٍ معروض يُقاس تباينه دون رفضه بـ unlaid', () => {
+    mount('<main id="box"><span id="ghost">اشترِ الآن</span></main>')
+    const box = $('#box')
+    const ghost = $('#ghost')
+    layout(box, true, { x: 0, y: 0, width: 120, height: 30 })
+    layout(ghost, false)
+    styles.set(document.body, { 'background-color': 'rgb(255, 255, 255)' })
+    styles.set(ghost, { display: 'contents', color: 'rgb(0, 0, 0)' })
+
+    expect(observeIssue(issueOn(ghost, contrast('4.5')), document)).toEqual({
+      id: 'i1',
+      outcome: 'match',
+      observed: '21.00',
+      reason: null,
+    })
+  })
+
   it('لونُ نصٍّ لا يُقرأ ⟵ unreliable بسبب تعذّر القراءة ولا قيمة', () => {
     const el = mountText('ليس لونًا')
 

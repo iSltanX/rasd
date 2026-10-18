@@ -4,7 +4,7 @@
  * **ومجموعة «النسخ» ليست في الإطار:** صيغة النسخ الافتراضية إعداد قائم في المنتج تقرؤه
  * أداة الألوان، وحذفها من الواجهة يُسقط ميزة تعمل. الاختلاف مكتوب في `Docs/Design.md`.
  */
-import { formatHuman, plural } from '@/shared/bidi'
+import { formatHuman, isolate, plural } from '@/shared/bidi'
 import { Select } from '@/ui/components/Select/Select'
 import { SettingRow } from '@/ui/components/SettingRow/SettingRow'
 import { Toggle } from '@/ui/components/Toggle/Toggle'
@@ -24,7 +24,7 @@ const FORMAT_OPTIONS = [
 ] as const
 
 const SCALE_OPTIONS = [
-  { value: '50-950', label: 'سلّم 50–950' },
+  { value: '50-950', label: `سلّم ${isolate('50–950')}` },
   { value: 'tints-shades', label: 'تفتيح وتغميق' },
 ] as const
 

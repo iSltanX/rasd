@@ -853,6 +853,7 @@
  * الإلغاء بـ`Esc` وحده — وهو ما يقوله الشريط نفسه.
  */
 .rasd-ov-countdown {
+  direction: rtl;
   display: inline-flex;
   align-items: center;
   gap: var(--rasd-space-10);
@@ -3096,6 +3097,7 @@
 /* ── الجملة التفسيرية — خارج بطاقة اللوحة، انظر ترويسة `ScalePanel.tsx` ── */
 
 .rasd-ov-scl-note {
+  direction: rtl;
   margin-block-start: var(--rasd-space-16);
   max-inline-size: 55rem; /* rasd-allow-literal: يطابق عرض اللوحة، مقيس من `125:355` */
   color: var(--rasd-text-secondary);

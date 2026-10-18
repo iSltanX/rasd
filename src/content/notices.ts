@@ -134,7 +134,7 @@ export function paletteSaved(count: number, open: () => void): OverlayNotice {
 }
 
 export function saveFailed(
-  what: 'اللون' | 'اللوحة' | 'المناطق المستثناة',
+  what: 'اللون' | 'اللوحة' | 'المناطق المستثناة' | 'المرجع',
   reason: string,
 ): OverlayNotice {
   return { tone: 'danger', title: `تعذّر حفظ ${what}`, detail: reason }

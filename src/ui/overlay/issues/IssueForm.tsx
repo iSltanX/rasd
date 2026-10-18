@@ -125,7 +125,7 @@ export function IssueForm({
         )}
         <label class="rasd-ov-iss-field">
           الآن
-          <output class="rasd-ov-iss-mono">
+          <output class="rasd-ov-iss-mono" dir="ltr">
             {contrast ? `${option.value} : 1` : (option?.value ?? '—')}
           </output>
         </label>

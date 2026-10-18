@@ -287,6 +287,37 @@ describe('measure — عنصرٌ ليس من الآباء مرسومٌ تحت ا
 
     expect(measureTextContrast(t)?.unknown).toBe('overlap')
   })
+
+  it('خلفية معتمة بعنصر أو أب ذي `opacity < 1` لا تحجب صورةً تحتها في مكدّس الإصابة ⟵ overlap', () => {
+    page('<img id="img" alt=""><div id="card"><p id="t">نصّ</p></div>')
+    styles.set($('#card'), { 'background-color': 'rgb(0, 0, 0)', opacity: '0.2' })
+    document.elementsFromPoint = vi.fn(() => [$('#t'), $('#card'), $('#img'), document.body])
+
+    expect(createContrastProbe().measure($('#t'), new DOMRect(0, 0, 50, 20))?.unknown).toBe(
+      'overlap',
+    )
+  })
+
+  it('يفحص التداخل داخل `ShadowRoot` عبر `shadowRoot.elementsFromPoint` وعبر إعادة التوجيه إلى المضيف', () => {
+    page('<img id="img" alt=""><div id="host"></div>')
+    const host = $('#host')
+    const shadow = host.attachShadow({ mode: 'open' })
+    shadow.innerHTML = '<div id="card"><p id="t">داخل الظلّ</p></div>'
+    const t = $('#t', shadow)
+    const card = $('#card', shadow)
+    const img = $('#img')
+
+    // 1) بلا غطاء معتم تحت عنصر داخل الظلّ ⟵ يكتشف التداخل مع الصورة الخارجية
+    document.elementsFromPoint = vi.fn(() => [host, img, document.body])
+    expect(createContrastProbe().measure(t, new DOMRect(0, 0, 50, 20))?.unknown).toBe('overlap')
+
+    // 2) مع غطاء معتم داخل الظلّ (`#card`) وعبر `shadow.elementsFromPoint` ⟵ تحجب الخلفيةُ الصورةَ فلا تداخل
+    styles.set(card, { 'background-color': 'rgb(255, 255, 255)' })
+    ;(
+      shadow as unknown as { elementsFromPoint: typeof document.elementsFromPoint }
+    ).elementsFromPoint = vi.fn(() => [t, card, host, img, document.body])
+    expect(createContrastProbe().measure(t, new DOMRect(0, 0, 50, 20))?.unknown).toBeNull()
+  })
 })
 
 describe('flatParent — الشجرة المرسومة', () => {

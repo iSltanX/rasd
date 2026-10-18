@@ -306,6 +306,7 @@ describe('الإلغاء', () => {
     vi.stubGlobal('fetch', pending)
     q<HTMLButtonElement>(root, '[data-composer-confirm]')!.click()
     await until(() => phase(root) === 'sending')
+    await until(() => pending.mock.calls.length === 1)
 
     q<HTMLButtonElement>(root, '[data-composer-cancel]')!.click()
     release(uploaded())
@@ -313,5 +314,43 @@ describe('الإلغاء', () => {
     expect(pending).toHaveBeenCalledTimes(1)
     expect(text(root)).toContain('لم يُفتح بلاغ في GitHub')
     expect(text(root)).toContain('رُفع ملفّ واحد إلى المستودع')
+  })
+
+  it('قبل خروج طلب الرفع (أثناء قراءة الرمز): لا يُستدعى `fetch` وينتقل إلى `cancelled` بصفر ملفّات', async () => {
+    const env = await connectedEnv()
+    const root = composer()
+    await toPreview(root)
+
+    const vault = await import('@/shared/storage/vault')
+    const realReadSecret = vault.readSecret
+    let releaseToken: () => void = () => undefined
+    const spy = vi.spyOn(vault, 'readSecret').mockImplementation(async (service) => {
+      await new Promise<void>((r) => {
+        releaseToken = r
+      })
+      return realReadSecret(service)
+    })
+
+    try {
+      q<HTMLButtonElement>(root, '[data-composer-confirm]')!.click()
+      await until(() => phase(root) === 'sending')
+      q<HTMLButtonElement>(root, '[data-composer-cancel]')!.click()
+      releaseToken()
+
+      await until(() => phase(root) === 'cancelled')
+      expect(env.fetchSpy).not.toHaveBeenCalled()
+      expect(text(root)).toContain('لم يُفتح بلاغ في GitHub')
+      expect(text(root)).not.toContain('رُفع ملفّ واحد')
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('ينقل التركيز الابتدائي إلى داخل حوار البلاغ عند فتحه', async () => {
+    await connectedEnv()
+    const root = composer()
+    await until(() => phase(root) === 'compose')
+    const dialogEl = q<HTMLElement>(root, '[data-composer]')!
+    expect(dialogEl.contains(document.activeElement)).toBe(true)
   })
 })

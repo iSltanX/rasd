@@ -12,14 +12,14 @@
  * (كتابة) كذلك — فلا يَعِد الإطار بما لا يفعله الرمز.
  */
 
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 
 import { connectGitHub } from '@/modules/export/integrations/github'
 import { primeDataConsent, requestWithConsent } from '@/shared/permissions'
 import { Banner, Button, Input } from '@/ui/components'
 import { cx } from '@/ui/cx'
 import { Icon } from '@/ui/icons/Icon'
-import { useFocusTrap } from '@/ui/use-focus-trap'
+import { focusableIn, useFocusTrap } from '@/ui/use-focus-trap'
 
 import sheet from '../export/export.module.css'
 
@@ -53,6 +53,14 @@ export function ConnectDialog({ onClose, onConnected }: ConnectDialogProps): JSX
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<{ title: string; text: string } | null>(null)
   const live = useRef(true)
+
+  useLayoutEffect(() => {
+    const root = dialog.current
+    if (!root) return
+    if (document.activeElement instanceof Node && root.contains(document.activeElement)) return
+    const target = root.querySelector<HTMLElement>('#connect-token') ?? focusableIn(root)[0] ?? root
+    target.focus()
+  }, [])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {

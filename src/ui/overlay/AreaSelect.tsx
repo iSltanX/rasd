@@ -196,7 +196,7 @@ export function Countdown({ seconds, origin }: CountdownProps): JSX.Element {
       style={box({ ...origin, width: 0, height: 0 })}
       data-rasd-ov="countdown"
     >
-      <span class="rasd-ov-countdown" style={{ translate: '-50% -50%' }}>
+      <span class="rasd-ov-countdown" dir="rtl" style={{ translate: '-50% -50%' }}>
         <span class="rasd-ov-countdown-num">{formatUnit(seconds, '')}</span>
         <span class="rasd-ov-countdown-note">اضغط Esc للإلغاء</span>
       </span>

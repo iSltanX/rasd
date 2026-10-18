@@ -11,7 +11,7 @@
  */
 
 import { floorRatio } from '@/modules/colour/audit'
-import { measureTextContrast } from '@/modules/colour/text-contrast'
+import { flatParent, measureTextContrast } from '@/modules/colour/text-contrast'
 import { readInspectStyles } from '@/modules/computed-style/read'
 import { refind, type RefindVerdict } from '@/modules/dom-picker/identity'
 import { elementBounds } from '@/modules/dom-picker/inspect'
@@ -52,6 +52,15 @@ export function formatRatioValue(n: number): string {
 
 const isLaidOut = (el: Element): boolean => el.getClientRects().length > 0
 
+function isContrastLaidOut(el: Element, win: Window): boolean {
+  if (isLaidOut(el)) return true
+  const cs = win.getComputedStyle(el)
+  const display = cs.display || cs.getPropertyValue('display')
+  if (display !== 'contents') return false
+  const parent = flatParent(el)
+  return Boolean(parent && isLaidOut(parent) && /\S/.test(el.textContent ?? ''))
+}
+
 function readStyle(el: Element, property: string, win: Window): Reading {
   const styles = readInspectStyles(el, win, [property]).styles
   const read = styles[property]
@@ -91,7 +100,7 @@ function readContrast(el: Element, win: Window): Reading {
   if (!read || read.unknown === 'unreadable') return { value: null, reason: 'unreadable' }
   const value = formatRatioValue(read.ratio)
   if (read.unknown) return { value, reason: 'background-image' }
-  if (!isLaidOut(el)) return { value, reason: 'unlaid' }
+  if (!isContrastLaidOut(el, win)) return { value, reason: 'unlaid' }
   return { value, reason: null }
 }
 

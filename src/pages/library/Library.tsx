@@ -576,7 +576,16 @@ function LibraryContent(): JSX.Element {
     [records],
   )
 
-  const noopOpen = useCallback(() => undefined, [])
+  const openPalette = useCallback(
+    (id: string) => {
+      const record = (records as PaletteRecord[]).find((r) => r.id === id)
+      if (record && record.colors.length > 0) {
+        void navigator.clipboard?.writeText(record.colors.join(', ')).catch(() => undefined)
+      }
+      toggleSelect(id)
+    },
+    [records, toggleSelect],
+  )
 
   /** الدليل يُفتح صفحته تحت القشرة نفسها — `?guide=<id>` (`STAGES/06`). */
   const openGuide = useCallback((id: string) => switchView({ kind: 'guide', id }), [switchView])
@@ -740,21 +749,19 @@ function LibraryContent(): JSX.Element {
     [afterProjectsChange, announce, reportProjectFailure],
   )
   const onRenameProject = useCallback(
-    (id: string, name: string) => {
-      void renameProject(id, name).then((result) => {
+    (id: string, name: string) =>
+      renameProject(id, name).then((result) => {
         reportProjectFailure('تغيير اسم المشروع', result)
         afterProjectsChange()
-      })
-    },
+      }),
     [afterProjectsChange, reportProjectFailure],
   )
   const onSetProjectColor = useCallback(
-    (id: string, color: string) => {
-      void setProjectColor(id, color).then((result) => {
+    (id: string, color: string) =>
+      setProjectColor(id, color).then((result) => {
         reportProjectFailure('تغيير لون المشروع', result)
         afterProjectsChange()
-      })
-    },
+      }),
     [afterProjectsChange, reportProjectFailure],
   )
   const onDeleteProject = useCallback(
@@ -1048,7 +1055,7 @@ function LibraryContent(): JSX.Element {
                   records={records as PaletteRecord[]}
                   selection={selection}
                   onToggleSelect={toggleSelect}
-                  onOpen={noopOpen}
+                  onOpen={openPalette}
                   CardComponent={PaletteCard}
                   minCardRem={28}
                   aria-label="لوحات الألوان"
@@ -1058,7 +1065,7 @@ function LibraryContent(): JSX.Element {
                   records={records as ReferenceRecord[]}
                   selection={selection}
                   onToggleSelect={toggleSelect}
-                  onOpen={noopOpen}
+                  onOpen={toggleSelect}
                   CardComponent={ReferenceCard}
                   minCardRem={20}
                   aria-label="المراجع المحفوظة"

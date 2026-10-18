@@ -24,7 +24,7 @@ import { errWith, ok, type RasdError, type Result } from '@/shared/result'
 import { getSettings, watchSettings } from '@/shared/settings'
 import { applyTheme } from '@/ui/theme'
 
-import { copyCaptureToClipboard } from './clipboard'
+import { cancelPendingClipboardWrite, copyCaptureToClipboard } from './clipboard'
 import { readSpace, viewportRect, watchDpr, type CoordSpace } from './coords'
 import { createCssResolver } from './css-resolver'
 import { blockedFrames, isTopFrame } from './frames'
@@ -83,6 +83,7 @@ export interface OverlaySession {
   space(): CoordSpace
   /** أداة تحديد المنطقة — يقرأ حالتها فحصُ المتصفّح الحقيقي. */
   readonly area: AreaSelectTool
+  readonly compare: CompareTool
   /** آخر التقاط نجح؛ `null` قبل أوّل واحد. */
   lastCapture(): { id: string; width: number; height: number } | null
   teardown(): void
@@ -667,6 +668,7 @@ async function bootOverlay(
     image: ReferenceImage | null,
     loaded: { readonly payload: ReferencePayload; readonly viewport: Viewport } | null = null,
   ): void => {
+    referenceEpoch += 1
     const previous = referenceObjectUrl
     referenceObjectUrl = image?.url ?? null
     compare.setReference(image)
@@ -732,6 +734,7 @@ async function bootOverlay(
 
       const written = await send('reference/set', { viewport, source: payload })
       if (!written.ok) {
+        notices.show(saveFailed('المرجع', written.error.message))
         console.warn(`[رصد] تعذّر حفظ المرجع: ${written.error.message}`)
         return
       }
@@ -766,7 +769,9 @@ async function bootOverlay(
   let galleryEpoch = 0
 
   const revokeGalleryUrls = (): void => {
-    for (const url of galleryObjectUrls) URL.revokeObjectURL(url)
+    for (const url of galleryObjectUrls) {
+      if (url !== referenceObjectUrl) URL.revokeObjectURL(url)
+    }
     galleryObjectUrls = []
   }
 
@@ -813,6 +818,7 @@ async function bootOverlay(
         for (const card of cards) if (card.image) URL.revokeObjectURL(card.image.url)
         return
       }
+      revokeGalleryUrls()
       galleryObjectUrls = cards.flatMap((c) => (c.image ? [c.image.url] : []))
       viewportGallery.value = cards
     })()
@@ -842,6 +848,7 @@ async function bootOverlay(
             } as const)
       const written = await send('reference/set', { viewport, source: payload })
       if (!written.ok) {
+        notices.show(saveFailed('المرجع', written.error.message))
         console.warn(`[رصد] تعذّر حفظ المرجع: ${written.error.message}`)
         return
       }
@@ -1009,6 +1016,8 @@ async function bootOverlay(
     return `rasd-${kind}.${ext[format]}`
   }
 
+  const countdown = signal<number | null>(null)
+
   const app = mountOverlayApp(host.layer, {
     mode: modes.mode,
     /**
@@ -1121,12 +1130,17 @@ async function bootOverlay(
       }
       void (async () => {
         const latest = await send('capture/latest', undefined)
-        if (!latest.ok || !latest.value) return
+        if (!latest.ok) {
+          notices.show(saveFailed('المرجع', latest.error.message))
+          return
+        }
+        if (!latest.value) return
         setCompareReferenceFromBlob({ captureId: latest.value.id })
       })()
     },
     onCompareDropImage: (file) => setCompareReferenceFromBlob({ image: file }),
     onComparePasteImage: (file) => setCompareReferenceFromBlob({ image: file }),
+    onClearReference: () => setCompareReference(null),
     viewportGallery,
     onOpenViewportGallery: openViewportGallery,
     onCloseViewportGallery: closeViewportGallery,
@@ -1143,6 +1157,7 @@ async function bootOverlay(
     // الإيماءة تُقرأ لحظة النقر: `click()` من سكربت الصفحة لا يمنحها، فلا تبدأ جولةٌ بلا مستخدم.
     onRecheckIssues: () => void issues.recheck(navigator.userActivation?.isActive ?? false),
     onOpenIssuesLibrary: () => openPage('library', { view: 'issues' }),
+    countdown,
     space: spaceSignal,
     delaySeconds: delaySignal,
     pendingViewport,
@@ -1180,17 +1195,27 @@ async function bootOverlay(
    */
   const INTERACTIVE_MODES = new Set<Mode>(['area', 'element', 'measure', 'colour', 'compare'])
 
+  const syncInteractive = (): void => {
+    const mode = modes.mode.peek()
+    host.setInteractive(INTERACTIVE_MODES.has(mode) && countdown.peek() === null)
+  }
+
+  const unsubscribeCountdown = countdown.subscribe(() => {
+    syncInteractive()
+  })
+
   const unsubscribeInteractive = modes.subscribe((mode) => {
-    host.setInteractive(INTERACTIVE_MODES.has(mode))
     // النموذج مربوطٌ بعنصر أداته — مغادرة الوضع تُغلقه، ودخول وضع المشكلات يقرأ قائمتها.
     issues.closeForm()
     if (mode === 'issues') void issues.load()
     if (mode !== 'area') {
       area.reset()
+      countdown.value = null
       // التقاط الظاهر المؤجَّل يعيش في وضع المنطقة وحده: مغادرته — `Esc` أو أداة أخرى — تُلغيه،
       // وإلّا بدأ العدّ وحده عند الدخول التالي إلى المنطقة والتقط الظاهر (الصفّ 145 (ب)).
       pendingViewport.value = false
     }
+    syncInteractive()
     if (mode !== 'element') element.reset()
     if (mode !== 'inspect') {
       inspect.reset()
@@ -1343,6 +1368,9 @@ async function bootOverlay(
           if (issues.state.form.peek()) {
             // `Esc` في النموذج يُغلقه وحده ويبقي الأداة ولوحتها.
             issues.closeForm()
+          } else if (countdown.peek() !== null && !pendingViewport.peek()) {
+            // `Esc` أثناء العدّ التنازلي للمنطقة يُلغي العدّ وحده ويبقي التحديد.
+            countdown.value = null
           } else if (compare.state.zoneTool.peek()) {
             // وفي رسم منطقة أو اختيار عنصرها يُلغي الإعداد وحده ويبقي المقارنة (`391:2217` · `391:2422`).
             compare.setZoneTool(null)
@@ -1399,8 +1427,11 @@ async function bootOverlay(
     unregisterShow()
     unregisterRecheck()
     unsubscribeInteractive()
+    unsubscribeCountdown()
     app.unmount()
     area.dispose()
+    if (hasFullPageSession()) finishFullPage(win)
+    cancelPendingClipboardWrite()
     // اللقطة المفكوكة تُحرَّر صراحةً: `ImageBitmap` لا يُجمَع بجمع القمامة
     // وحده، وحجمها بحجم النافذة كاملةً بأربعة بايتات للبكسل.
     colour.dispose()

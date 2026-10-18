@@ -6,6 +6,7 @@ import { AppSidebar, type SidebarGroup } from '@/ui/components/AppSidebar/AppSid
 
 import styles from './AppShell.module.css'
 import { hrefFor, SETTINGS_HREF, type LibraryView } from './library-views'
+import { useLockStatus } from './lock/use-lock-status'
 import { ShortcutsSheet } from './ShortcutsSheet'
 import { loadSidebarData, type SidebarData } from './sidebar-data'
 import { claimPendingWhatsNew, type ChangelogEntry } from './whats-new'
@@ -57,6 +58,8 @@ export function AppShell({
   const closeSheet = useCallback(() => setSheet(false), [])
   const [whatsNew, setWhatsNew] = useState<ChangelogEntry | null>(null)
   const closeWhatsNew = useCallback(() => setWhatsNew(null), [])
+  const { status: lock } = useLockStatus()
+  const lockMode = lock?.mode ?? null
 
   useEffect(() => {
     let cancelled = false
@@ -70,6 +73,9 @@ export function AppShell({
 
   useEffect(() => {
     let cancelled = false
+    if (lockMode === 'locked') {
+      setData(null)
+    }
     void loadSidebarData().then(async (result) => {
       if (!cancelled && result.ok) setData(result.value)
       /*
@@ -77,6 +83,7 @@ export function AppShell({
        * سيقول عطلًا لم يقع. فتُقاس وحدها.
        */
       if (!result.ok && result.error.code === 'library-locked') {
+        if (!cancelled) setData(null)
         const quota = await quotaState()
         if (!cancelled && quota.quotaBytes > 0) {
           setStorage({ usage: quota.usageBytes, quota: quota.quotaBytes })
@@ -88,7 +95,7 @@ export function AppShell({
     return () => {
       cancelled = true
     }
-  }, [revision])
+  }, [revision, lockMode])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

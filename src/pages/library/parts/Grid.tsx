@@ -112,18 +112,16 @@ export function Grid({
   const visible = records.slice(virtual.startIndex, virtual.endIndex)
 
   /*
-   * مصفوفة الاعتماديات مقصودة لا سهو: `virtual.startIndex`/`endIndex` وحدهما.
+   * مصفوفة الاعتماديات مقصودة لا سهو: `records` و`virtual.startIndex`/`endIndex`.
    * `thumbnailUrls` **يتغيّر كنتيجة لهذا التأثير نفسه** (الأب يحدِّث الخريطة
    * بعد أن يُطلَب التحميل) — لو أُدرجت في الاعتماديات لأعاد كل تحديث خريطة
-   * نفس طلبات المصغَّرات لعناصر مرئية لم تتغيّر، في حلقة لا تهدأ. لا مكتبة
-   * فحص اعتماديات مُثبَّتة في هذا المشروع تفرض هذا آليًا (Preact لا React) —
-   * والقرار هنا موثَّق نصًّا بدل ذلك.
+   * نفس طلبات المصغَّرات لعناصر مرئية لم تتغيّر، في حلقة لا تهدأ.
    */
   useEffect(() => {
     for (const record of visible) {
       if (!thumbnailUrls.has(record.id)) onNeedThumbnail(record.id)
     }
-  }, [virtual.startIndex, virtual.endIndex])
+  }, [records, virtual.startIndex, virtual.endIndex])
 
   return (
     <div class={styles.scroller} ref={scrollerRef} data-testid="library-grid-scroller">

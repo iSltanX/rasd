@@ -165,6 +165,36 @@ describe('لوحة الملاحظات', () => {
     expect(q(root, '[data-note-title="n1"]')?.getAttribute('aria-label')).toBe('عنوان الملاحظة')
     expect(q(root, '[data-note-body="n1"]')?.getAttribute('aria-label')).toBe('متن الملاحظة')
   })
+
+  it('الكتابة في عنوان الملاحظة أو متنها تبلّغ `onChange` فورًا قبل فقد التركيز كي يجدول الحفظ التلقائي', () => {
+    const history = createHistory(sceneOf(note('n1')))
+    let changes = 0
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    render(
+      <NoteList
+        history={history}
+        selection={new Set()}
+        onSelect={() => undefined}
+        onChange={() => {
+          changes += 1
+        }}
+      />,
+      container,
+    )
+
+    const title = q(container, '[data-note-title="n1"]') as HTMLInputElement
+    title.value = 'عنوان جديد'
+    title.dispatchEvent(new InputEvent('input', { data: 'د', bubbles: true }))
+    expect(changes).toBe(1)
+    expect((history.state.scene.nodes[0] as NoteNode).title).toBe('عنوان جديد')
+
+    const body = q(container, '[data-note-body="n1"]') as HTMLTextAreaElement
+    body.value = 'تفصيل الملاحظة'
+    body.dispatchEvent(new InputEvent('input', { data: 'ة', bubbles: true }))
+    expect(changes).toBe(2)
+    expect((history.state.scene.nodes[0] as NoteNode).body).toBe('تفصيل الملاحظة')
+  })
 })
 
 describe('**جلسة تحرير النصّ — على حقول الملاحظة**', () => {

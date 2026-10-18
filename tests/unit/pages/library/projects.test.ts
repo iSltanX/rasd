@@ -335,4 +335,43 @@ describe('loadProjects — بترتيب الإنشاء', () => {
     const loaded = await loadProjects()
     expect(loaded.ok && loaded.value.map((p) => p.name)).toEqual(['الأقدم', 'الأوسط', 'الأحدث'])
   })
+
+  it('تعديل الاسم واللون بالتزامن لا يُضيّع أحدهما، وحذف المشروع ينجح عند امتلاء الحصّة، وحذف اللقطة يُنقص عدّادات الوسوم', async () => {
+    const { deleteCaptureWithBlob, tags } = await import('@/shared/storage/repository')
+    const { addTagToCaptures } = await import('@/pages/library/tags')
+    const created = await createProject('أصلي', '#0090FF', NOW)
+    const id = created.ok ? created.value.id : ''
+
+    // ١) سباق renameProject + setProjectColor بالتزامن يحفظ الاسم واللون معًا.
+    await Promise.all([
+      renameProject(id, 'معدّل', NOW + 100),
+      setProjectColor(id, '#E5484D', NOW + 200),
+    ])
+    const afterEdit = await projects.get(id)
+    expect(afterEdit.ok && afterEdit.value.name).toBe('معدّل')
+    expect(afterEdit.ok && afterEdit.value.color).toBe('#E5484D')
+
+    // ٢) حذف اللقطة يُنقص عدّاد الوسوم ويحذف الوسم حين يصل عدّاده إلى الصفر.
+    await captures.putMany([capture('c-tag-1', { projectId: id }), capture('c-tag-2')])
+    await addTagToCaptures(['c-tag-1', 'c-tag-2'], 'مشترك')
+    await addTagToCaptures(['c-tag-1'], 'منفرد')
+    await deleteCaptureWithBlob('c-tag-1')
+    const allTags = await tags.getAll()
+    expect(allTags.ok && allTags.value).toEqual([{ name: 'مشترك', count: 1 }])
+
+    // ٣) حذف المشروع وفكّ ارتباط محتواه ينجح حتى عند امتلاء الحصّة (≥ 95%).
+    const origStorage = navigator.storage
+    Object.defineProperty(navigator, 'storage', {
+      configurable: true,
+      value: { estimate: () => Promise.resolve({ usage: 98, quota: 100 }) },
+    })
+    try {
+      await captures.put(capture('c-in-proj')).then((r) => expect(r.ok).toBe(false))
+      const deleted = await deleteProject(id, null)
+      expect(deleted.ok).toBe(true)
+      expect((await projects.get(id)).ok).toBe(false)
+    } finally {
+      Object.defineProperty(navigator, 'storage', { configurable: true, value: origStorage })
+    }
+  })
 })

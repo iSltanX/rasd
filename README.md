@@ -14,7 +14,7 @@
 
 <p align="center">
   <a href="https://chromewebstore.google.com/detail/%D8%B1%D8%B5%D8%AF/kliiljnklheljhabgdefbdmkcmdkddce"><b>Chrome Web Store</b></a> · <a href="https://microsoftedge.microsoft.com/addons/detail/rasd/jlkfnipcgpidefhcgcplhicojkejmked"><b>Microsoft Edge Add-ons</b></a> · <a href="https://addons.mozilla.org/en-US/firefox/addon/%D8%B1%D8%B5%D8%AF-rasd/"><b>Firefox Add-ons</b></a><br>
-  <sub>الإصدار 1.0.2 · Version 1.0.2 — <a href="https://github.com/iSltanX/rasd/releases/tag/v1.0.2">حزم الإصدار · Release packages</a></sub>
+  <sub>الإصدار 2.0.0 · Version 2.0.0 — <a href="https://github.com/iSltanX/rasd/releases/latest">حزم الإصدار · Release packages</a></sub>
 </p>
 
 <p align="center">
@@ -88,7 +88,7 @@
 ## التثبيت
 
 **من المتجر** — [**Chrome Web Store**](https://chromewebstore.google.com/detail/%D8%B1%D8%B5%D8%AF/kliiljnklheljhabgdefbdmkcmdkddce) و[**Microsoft Edge Add-ons**](https://microsoftedge.microsoft.com/addons/detail/rasd/jlkfnipcgpidefhcgcplhicojkejmked)
-و[**Firefox Add-ons**](https://addons.mozilla.org/en-US/firefox/addon/%D8%B1%D8%B5%D8%AF-rasd/) (المنشور فيها الإصدار 1.0.1، و1.0.2 يصلها بعد مراجعتها). وOpera Add-ons لم تُنشر بعد؛ يُضاف رابطها هنا حين تُنشر.
+و[**Firefox Add-ons**](https://addons.mozilla.org/en-US/firefox/addon/%D8%B1%D8%B5%D8%AF-rasd/) (المنشور فيها الإصدار 1.0.1، و2.0.0 يصلها بعد مراجعتها). وOpera Add-ons لم تُنشر بعد؛ يُضاف رابطها هنا حين تُنشر.
 
 **من الحزمة**، للمطوّر والمختبِر:
 
@@ -143,8 +143,8 @@ developers what they need.
 - **Arabic-first** — the interface is Arabic and right-to-left, in dark and light themes.
 
 **Install** from the [**Chrome Web Store**](https://chromewebstore.google.com/detail/%D8%B1%D8%B5%D8%AF/kliiljnklheljhabgdefbdmkcmdkddce),
-[**Microsoft Edge Add-ons**](https://microsoftedge.microsoft.com/addons/detail/rasd/jlkfnipcgpidefhcgcplhicojkejmked) or [**Firefox Add-ons**](https://addons.mozilla.org/en-US/firefox/addon/%D8%B1%D8%B5%D8%AF-rasd/) (version 1.0.1; 1.0.2 reaches them after review).
-The 1.0.2 packages are on [GitHub Releases](https://github.com/iSltanX/rasd/releases/tag/v1.0.2).
+[**Microsoft Edge Add-ons**](https://microsoftedge.microsoft.com/addons/detail/rasd/jlkfnipcgpidefhcgcplhicojkejmked) or [**Firefox Add-ons**](https://addons.mozilla.org/en-US/firefox/addon/%D8%B1%D8%B5%D8%AF-rasd/) (version 1.0.1; 2.0.0 reaches them after review).
+The published release packages are on [GitHub Releases](https://github.com/iSltanX/rasd/releases/latest).
 Opera Add-ons is not published yet; its link will be added here once it is.
 
 **Rights** — Rasd is proprietary software, not open source (`UNLICENSED`). All rights are reserved; reading this code grants no

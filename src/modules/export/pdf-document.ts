@@ -142,6 +142,7 @@ export function wrapText(
       out.push('')
       continue
     }
+    const paraLines: string[] = []
     let line = ''
     for (const word of words) {
       const candidate = line ? `${line} ${word}` : word
@@ -149,7 +150,7 @@ export function wrapText(
         line = candidate
         continue
       }
-      if (line) out.push(line)
+      if (line) paraLines.push(line)
       if (measure(word, font) <= maxWidth) {
         line = word
         continue
@@ -158,7 +159,7 @@ export function wrapText(
       let piece = ''
       for (const ch of word) {
         if (piece && measure(piece + ch, font) > maxWidth) {
-          out.push(piece)
+          paraLines.push(piece)
           piece = ch
         } else {
           piece += ch
@@ -166,7 +167,22 @@ export function wrapText(
       }
       line = piece
     }
-    out.push(line)
+    paraLines.push(line)
+    // حفظ توازن محارف عزل الاتجاه (LRI \u2066, RLI \u2067, FSI \u2068 .. PDI \u2069) عبر الأسطر الملفوفة
+    const openStack: string[] = []
+    for (let i = 0; i < paraLines.length; i++) {
+      const prefix = openStack.join('')
+      const raw = paraLines[i]!
+      for (const ch of raw) {
+        if (ch === '\u2066' || ch === '\u2067' || ch === '\u2068') {
+          openStack.push(ch)
+        } else if (ch === '\u2069' && openStack.length > 0) {
+          openStack.pop()
+        }
+      }
+      const suffix = i < paraLines.length - 1 ? '\u2069'.repeat(openStack.length) : ''
+      out.push(prefix + raw + suffix)
+    }
   }
   return out
 }

@@ -37,8 +37,9 @@ import type { ActiveMode, SessionState } from '@/shared/storage/session'
  * وحده ينقلبان بجوار العربية («1440 × 3820» تُعرَض «3820 × 1440»)، وعزل `<bdi>` المحيط بالسطر كلّه لا يعزل
  * جزءًا عن جزء. النصّ سلسلةٌ لا JSX فيُعزل بمحرفَي العزل (`shared/bidi/isolate.ts`).
  */
-export function savedStatusLine(width: number, height: number): string {
-  return `محفوظة محليًا · ${isolate(formatDimensions(width, height))}`
+export function savedStatusLine(width: number, height: number, saved = true): string {
+  const prefix = saved ? 'محفوظة محليًا' : 'دون حفظ (التصفّح المتخفّي)'
+  return `${prefix} · ${isolate(formatDimensions(width, height))}`
 }
 
 export interface PopupLoad {

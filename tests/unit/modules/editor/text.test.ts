@@ -244,6 +244,21 @@ describe('اللفّ — القواعد', () => {
     const without = wrapText('ااا', 500, font, measure, fm)
     expect(withDescender.height).toBe(without.height)
   })
+
+  it('فاصل السطر الصريح (`\\n`) يبدأ سطرًا جديدًا حتى بلا لفّ أو ضمن العرض', () => {
+    const unwrapped = wrapText('السطر الأول\nالسطر الثاني', 0, font, measure, fm)
+    expect(unwrapped.lines.map((l) => l.logical)).toEqual(['السطر الأول', 'السطر الثاني'])
+    expect(unwrapped.height).toBe(fm.lineHeight * 2)
+
+    const wrapped = wrapText('أول\nثانٍ', 500, font, measure, fm)
+    expect(wrapped.lines.map((l) => l.logical)).toEqual(['أول', 'ثانٍ'])
+  })
+
+  it('ذرّة تفيض بعد كلمة أولى تضبط `overflow = true`', () => {
+    const r = wrapText('رابط https://example.com/very-long-technical-token', 100, font, measure, fm)
+    expect(r.width).toBeGreaterThan(100)
+    expect(r.overflow).toBe(true)
+  })
 })
 
 // ═════════════════════ الذاكرة ═════════════════════
@@ -312,5 +327,12 @@ describe('صندوق الملاحظة', () => {
     const cache = createTextLayoutCache(measure)
     const box = noteBox(noteNode({ title: '', body: '' }), cache)
     expect(box.height).toBe(24)
+  })
+
+  it('الملاحظة الموسومة تزيد 24px لارتفاع الوسم كما تُرسم في `drawNote`', () => {
+    const cache = createTextLayoutCache(measure)
+    const untagged = noteBox(noteNode({ tag: null }), cache)
+    const tagged = noteBox(noteNode({ tag: 'type' }), cache)
+    expect(tagged.height).toBe(untagged.height + 24)
   })
 })

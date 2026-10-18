@@ -666,4 +666,57 @@ describe('evaluateContainer — عقد البناء قبل حكم المحرّك
     })
     expect(probe.root.childNodes).toHaveLength(0)
   })
+
+  it('يصحّح أبعاد الحاوية ذات `box-sizing: border-box` بطرح الحشوة والإطار', () => {
+    document.body.innerHTML = '<section id="box"><p id="t"></p></section>'
+    const box = document.getElementById('box')!
+    const t = document.getElementById('t')!
+
+    const styles = new Map<Element, Decls>([
+      [
+        box,
+        {
+          'container-type': 'size',
+          'box-sizing': 'border-box',
+          width: '500px',
+          height: '300px',
+          'padding-left': '20px',
+          'padding-right': '30px',
+          'border-left-width': '5px',
+          'border-right-width': '5px',
+          'padding-top': '10px',
+          'padding-bottom': '15px',
+          'border-top-width': '2px',
+          'border-bottom-width': '3px',
+        },
+      ],
+    ])
+    let seen: Element[] = []
+    installContainerView(styles, () => {
+      seen = builtChain(probe)
+      return '1'
+    })
+
+    evaluateContainer(containerRule('(min-width: 400px)'), t, probe)
+    const [clone] = seen as [HTMLElement]
+    expect(clone.style.getPropertyValue('width')).toBe('440px')
+    expect(clone.style.getPropertyValue('height')).toBe('270px')
+  })
+
+  it('يقصر كل فرع في قائمة حدود `@scope ... to (...)` على `:scope` (بما في ذلك الفروع النسبية والمتعدّدة)', () => {
+    document.body.innerHTML =
+      '<div class="wrapper"><div class="root" id="r"><div class="limit-b"><p class="c" id="t"></p></div></div></div>'
+    const root = document.getElementById('r')!
+    const t = document.getElementById('t')!
+    const spy = vi.spyOn(root, 'querySelectorAll')
+
+    // قائمة حدود متعدّدة الفروع `:scope > .limit-a, > .limit-b`: بلا تقسيم الفروع وإضافة `:scope` لكل فرع يفشل إقصاء الفرع الثاني
+    expect(
+      evaluateScope({ start: '.root', end: ':scope > .limit-a, > .limit-b' }, t, '.c'),
+    ).toEqual({
+      kind: 'matched',
+      value: false,
+    })
+    expect(spy).toHaveBeenCalledWith(':scope > .limit-a, :scope > .limit-b')
+  })
 })

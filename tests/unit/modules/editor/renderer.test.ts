@@ -260,9 +260,9 @@ describe('طبقة التعليقات', () => {
     expect(ctx.calls.filter((c) => c.name === 'stroke').length).toBeGreaterThanOrEqual(2)
   })
 
-  it('**الوضع الجزئي يقصّ ثم يستعيد**', () => {
+  it('**الوضع الجزئي يقصّ ويمسح المناطق المتّسخة وحدها ثم يستعيد**', () => {
     const ctx = createRecordingCtx()
-    const scene = sceneWith([rect('a')])
+    const scene = sceneWith([rect('a'), rect('b', deviceRect(500, 500, 20, 20))])
     const plan = planFrame({
       scene,
       camera: identityCamera,
@@ -272,6 +272,8 @@ describe('طبقة التعليقات', () => {
     expect(plan.mode).toBe('partial')
     paintAnnotations(layerOf(ctx), plan, frameOf(scene))
     expect(ctx.names()).toContain('clip')
+    const clears = ctx.calls.filter((c) => c.name === 'clearRect').map((c) => c.args)
+    expect(clears).toEqual([[0, 0, 60, 60]])
     // القصّ محاط بـ`save`/`restore` وإلّا سرى على الإطار التالي.
     expect(ctx.names().filter((n) => n === 'save').length).toBeGreaterThanOrEqual(1)
     expect(ctx.names().filter((n) => n === 'restore').length).toBeGreaterThanOrEqual(1)
@@ -568,5 +570,13 @@ describe('حدود الاقتصاص', () => {
     const ctx = createRecordingCtx()
     paintCrop(layerOf(ctx), frameOf(cropped(deviceRect(120, 120, -90, -60)), { cropActive: true }))
     expect(ctx.calls.find((c) => c.name === 'rect')?.args).toEqual([30, 60, 90, 60])
+  })
+
+  it('يمسح كامل بكسلات اللوحة بـ `Math.ceil` عند كثافة مخزن كسرية فلا يبقى شريط بكسل حافّي', () => {
+    const ctx = createRecordingCtx()
+    const fractionalLayer: Layer = { ctx, cssWidth: 100.3, cssHeight: 80.7, backingScale: 1.25 }
+    paintBase(fractionalLayer, src, frameOf(sceneWith([])))
+    const clear = ctx.calls.find((c) => c.name === 'clearRect')?.args as number[]
+    expect(clear).toEqual([0, 0, Math.ceil(100.3 * 1.25), Math.ceil(80.7 * 1.25)])
   })
 })

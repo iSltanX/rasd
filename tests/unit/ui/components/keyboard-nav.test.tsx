@@ -66,14 +66,17 @@ describe('Tabs — عكس اتجاه الأسهم حسب الاتجاه المُ
     expect(selected).toBe(1)
   })
 
-  it('Home/End يذهبان للطرفين بصرف النظر عن الاتجاه', () => {
+  it('Home/End يذهبان للطرفين بصرف النظر عن الاتجاه وينقلان التركيز الفعلي إلى التبويب المختار', () => {
     let selected = 1
     mount('rtl', <Tabs items={items} selected={selected} onChange={(i) => (selected = i)} />)
     const list = container!.querySelector('[role="tablist"]') as HTMLElement
+    const buttons = list.querySelectorAll('button')
     list.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
     expect(selected).toBe(2)
+    expect(document.activeElement).toBe(buttons[2])
     list.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }))
     expect(selected).toBe(0)
+    expect(document.activeElement).toBe(buttons[0])
   })
 })
 
@@ -84,7 +87,7 @@ describe('Segmented Control — عكس اتجاه الأسهم حسب الاتج
     { value: 'c', label: 'ج' },
   ]
 
-  it('LTR: ArrowRight يتقدّم للعنصر التالي', () => {
+  it('LTR: ArrowRight يتقدّم للعنصر التالي وينقل التركيز الفعلي إليه', () => {
     let selected = 0
     mount(
       'ltr',
@@ -96,8 +99,10 @@ describe('Segmented Control — عكس اتجاه الأسهم حسب الاتج
       />,
     )
     const group = container!.querySelector('[role="radiogroup"]') as HTMLElement
+    const buttons = group.querySelectorAll('button')
     group.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
     expect(selected).toBe(1)
+    expect(document.activeElement).toBe(buttons[1])
   })
 
   it('RTL: ArrowRight يرجع للعنصر السابق (لا يتقدّم)', () => {

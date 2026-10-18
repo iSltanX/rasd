@@ -453,6 +453,26 @@ describe('traceVariable — السلسلة والمكان والقاعدة', () 
     }
   })
 
+  it('يحلّ الحلقة التالية في سلسلة `var()` من العنصر المصرِّح لا من الابن حين يعيد الابن تعريف المتغيّر الوسيط', () => {
+    const { a: parent, c: child } = nest()
+    const css = '#a { --b: 10px; --a: var(--b) } #c { --b: 99px; width: var(--a) }'
+    const win = new FakeComputedStyle()
+      .define(parent, { '--b': '10px', '--a': '10px' })
+      .define(child, { '--b': '99px' }).win
+
+    const trace = traceVariable(child, '--a', { win, index: indexOfSheet(css), ctx: plainCtx })
+
+    expect(trace.chain).toEqual([
+      { name: '--a', value: { state: 'value', value: '10px' }, at: parent, hops: 2 },
+      { name: '--b', value: { state: 'value', value: '10px' }, at: parent, hops: 2 },
+    ])
+    expect(trace.provenance.kind).toBe('declared')
+    if (trace.provenance.kind === 'declared') {
+      expect(trace.provenance.at).toBe(parent)
+      expect(trace.provenance.rule?.declared).toBe('10px')
+    }
+  })
+
   it('الفهرس والسياق حاضران لكن لا قاعدة تصرّح: declared بقاعدة null', () => {
     // التصريح جاء من ورقة لا يعرفها الفهرس (محجوبة مثلًا): المكان معروف
     // والقاعدة لا.

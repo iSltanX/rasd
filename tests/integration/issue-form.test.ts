@@ -197,4 +197,24 @@ describe('إعادة الفحص بإيماءة وحدها (ADR 0031 §4)', () =>
     expect(session.modes.mode.value).toBe('issues')
     expect(sent.map((m) => m.type)).toContain('issue/recheck-save')
   })
+
+  it('فشل `issue/page` عند إعادة الفحص (مثل قفل المكتبة) يُبقي الطور `error` ولا يطمسه بـ`ready`', async () => {
+    const session = await boot()
+    Object.assign(globalThis.chrome.runtime, {
+      sendMessage: vi.fn((envelope: { type: string; payload: unknown }) => {
+        sent.push({ type: envelope.type, payload: envelope.payload })
+        if (envelope.type === 'issue/page') {
+          return Promise.resolve({
+            ok: false,
+            error: { code: 'library-locked', message: 'المكتبة مقفلة.' },
+          })
+        }
+        return Promise.resolve({ ok: true, value: REPLIES[envelope.type] ?? { ok: true } })
+      }),
+    })
+
+    await session.issues.recheck(true)
+    expect(session.issues.state.phase.value).toBe('error')
+    expect(sent.map((m) => m.type)).not.toContain('issue/recheck-save')
+  })
 })

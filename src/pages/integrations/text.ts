@@ -96,9 +96,9 @@ export function problemText(problem: IssueProblem): string {
     case 'title-empty':
       return 'اكتب عنوانًا للبلاغ.'
     case 'title-too-long':
-      return 'العنوان أطول من 256 حرفًا، وهو أقصى ما يقبله GitHub.'
+      return `العنوان أطول من ${formatHuman(256)} حرفًا، وهو أقصى ما يقبله GitHub.`
     case 'body-too-long':
-      return 'نصّ البلاغ أطول مما يقبله GitHub (65536 حرفًا). الصور المضمَّنة في النصّ أكبر ما فيه — اختر رفعها أصلًا في المستودع أو أطفئ ما لا تحتاجه.'
+      return `نصّ البلاغ أطول مما يقبله GitHub (${formatHuman(65536)} حرفًا). الصور المضمَّنة في النصّ أكبر ما فيه — اختر رفعها أصلًا في المستودع أو أطفئ ما لا تحتاجه.`
   }
 }
 

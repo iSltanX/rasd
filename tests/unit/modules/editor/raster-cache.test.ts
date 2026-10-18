@@ -113,6 +113,15 @@ describe('تخطيط الرقعة', () => {
     expect(plan.bytes).toBe(572 * 292 * 4)
     expect(plan.bytes).toBeLessThan(MAX_PATCH_BYTES)
   })
+
+  it('المستطيل المسحوب عكسيًّا (بعرض/ارتفاع سالبين) يُطبَّع قبل تخطيط الرقعة وحساب مفتاحها', () => {
+    const forward = redact({ mode: 'pixelate', strength: 10, rect: deviceRect(40, 60, 60, 40) })
+    const reverse = redact({ mode: 'pixelate', strength: 10, rect: deviceRect(100, 100, -60, -40) })
+    const planF = planPatch(forward, 1)!
+    const planR = planPatch(reverse, 1)!
+    expect(planR).toEqual(planF)
+    expect(patchKey(reverse, planR, '0')).toBe(patchKey(forward, planF, '0'))
+  })
 })
 
 describe('المفتاح', () => {

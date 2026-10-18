@@ -154,3 +154,103 @@ describe('ExportModal — PDF', () => {
     expect(toggle(root, 'notes').textContent).toContain(NO_NOTES_REASON)
   })
 })
+
+describe('ExportFlow — النسخ إلى الحافظة وحفظ حالة التنزيل', () => {
+  it('فشل الكتابة في الحافظة لا يعرض «اكتمل التصدير»، والنسخ بعد التنزيل لا يمحو زرّ «افتح المجلّد»', async () => {
+    const { vi } = await import('vitest')
+    const { fakeBrowser } = await import('@webext-core/fake-browser')
+    fakeBrowser.reset()
+    const editorExport = await import('@/pages/editor/export')
+    const deliverMod = await import('@/pages/export/deliver')
+    const routeMod = await import('@/pages/export/route')
+    const { ExportFlow } = await import('@/pages/export/ExportFlow')
+    const { emptyScene } = await import('@/modules/editor/scene-schema')
+
+    const fakeBlob = new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' })
+    const fakeReport = {
+      format: 'png' as const,
+      width: 200,
+      height: 100,
+      bytes: 3,
+      reencoded: true as const,
+      metadataStripped: true as const,
+      obscured: [],
+      paletteMode: 'dark' as const,
+      warnings: [],
+    }
+    vi.spyOn(editorExport, 'startExport').mockImplementation(() => ({
+      bytes: Promise.resolve(fakeBlob as never),
+      done: Promise.resolve({ ok: true, value: { blob: fakeBlob as never, report: fakeReport } }),
+      cancel: () => undefined,
+    }))
+    const copySpy = vi
+      .spyOn(editorExport, 'copyBaked')
+      .mockResolvedValueOnce({
+        ok: false,
+        error: { code: 'unknown', message: 'رفضت الحافظة الكتابة.' },
+      })
+      .mockResolvedValueOnce({ ok: true, value: { format: 'png' } as never })
+    vi.spyOn(routeMod, 'resolveRoute').mockResolvedValue({ route: 'managed', note: null })
+    vi.spyOn(deliverMod, 'deliver').mockResolvedValue({
+      route: 'managed',
+      downloadId: 77,
+      shown: '/Users/test/Downloads/shot.png',
+    })
+
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    render(
+      <ExportFlow
+        scene={emptyScene({ captureId: 'c1', width: 100, height: 50, dpr: 1 })}
+        sourceBlob={fakeBlob}
+        style={{} as never}
+        layout={{} as never}
+        client={{} as never}
+        capture={{
+          id: 'c1',
+          createdAt: 1,
+          origin: 'https://example.com',
+          url: 'https://example.com/',
+          title: 'اختبار',
+          kind: 'viewport',
+          status: 'ready',
+          projectId: null,
+          tags: [],
+          width: 100,
+          height: 50,
+          devicePixelRatio: 1,
+          favorite: false,
+          archived: false,
+          trashedAt: null,
+        }}
+        noteIssues={new Map()}
+        onClose={() => undefined}
+      />,
+      container,
+    )
+
+    const root = container
+    const findButton = (text: string) =>
+      [...root.querySelectorAll('button')].find((b) => b.textContent?.includes(text))!
+
+    // ١) فشل النسخ إلى الحافظة يعرض الخطأ ولا ينتقل إلى شاشة «اكتمل التصدير».
+    findButton('انسخ إلى الحافظة').click()
+    await vi.waitFor(() =>
+      expect(root.querySelector('[data-export-error]')?.textContent).toContain(
+        'رفضت الحافظة الكتابة.',
+      ),
+    )
+    expect(root.querySelector('[data-export-result]')).toBeNull()
+
+    // ٢) التنزيل ينجح ويعرض «افتح المجلّد»، ثمّ النسخ إلى الحافظة من شاشة النجاح يبقي «افتح المجلّد».
+    findButton('تنزيل').click()
+    await vi.waitFor(() => expect(root.querySelector('[data-export-result]')).not.toBeNull())
+    expect(findButton('افتح المجلّد')).toBeDefined()
+
+    findButton('انسخ إلى الحافظة').click()
+    await vi.waitFor(() => expect(copySpy).toHaveBeenCalledTimes(2))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(findButton('افتح المجلّد')).toBeDefined()
+    vi.restoreAllMocks()
+  })
+})

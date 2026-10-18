@@ -18,9 +18,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 
 import { DEFAULT_DIFF_OPTIONS, type RasterImage } from '@/modules/compare/diff'
 import { watchSettings } from '@/shared/settings'
+import { LOCKED_MESSAGE } from '@/shared/storage/lock-state'
 import { Banner } from '@/ui/components/Banner/Banner'
 import { Button } from '@/ui/components/Button/Button'
 import { Spinner } from '@/ui/components/Spinner/Spinner'
+
+import { useLockStatus } from '../shell/lock/use-lock-status'
 
 import styles from './ComparePage.module.css'
 import { readDiffColorsFromDocument } from './diff-colors'
@@ -73,6 +76,8 @@ export function ComparePage(): JSX.Element {
   /** `privacy.stripMetadataOnExport` حيًّا — يعطّل «رابط الصفحة» في التقرير ويحذف قاموس `Info`. */
   const [strip, setStrip] = useState(false)
   useEffect(() => watchSettings((settings) => setStrip(settings.privacy.stripMetadataOnExport)), [])
+  const { status: lock } = useLockStatus()
+  const locked = lock?.mode === 'locked'
 
   const clientRef = useRef(createDiffClient())
   useEffect(() => () => clientRef.current.dispose(), [])
@@ -94,9 +99,29 @@ export function ComparePage(): JSX.Element {
     [],
   )
 
-  // ── تحميل اللقطتين وفكّهما — مرّة واحدة عند فتح الصفحة ───────────
+  // ── تحميل اللقطتين وفكّهما — عند فتح الصفحة وعند تغيّر حالة القفل ───────────
   useEffect(() => {
+    if (locked) {
+      if (loadedARef.current) {
+        URL.revokeObjectURL(loadedARef.current.capture.objectUrl)
+        loadedARef.current = null
+      }
+      if (loadedBRef.current) {
+        URL.revokeObjectURL(loadedBRef.current.capture.objectUrl)
+        loadedBRef.current = null
+      }
+      setLoadedA(null)
+      setLoadedB(null)
+      setDiffOutcome(null)
+      setDialog(null)
+      setErrorMessage(LOCKED_MESSAGE)
+      setPageState('error')
+      return
+    }
+
     let alive = true
+    setPageState('loading')
+    setErrorMessage('')
 
     void (async () => {
       const { a: idA, b: idB } = parseCompareQuery(location.search)
@@ -130,13 +155,21 @@ export function ComparePage(): JSX.Element {
 
       if (!resultA.ok) {
         releaseLoaded()
-        setErrorMessage(`تعذّر تحميل اللقطة أ: ${resultA.error.message}`)
+        setErrorMessage(
+          resultA.error.code === 'library-locked'
+            ? resultA.error.message
+            : `تعذّر تحميل اللقطة أ: ${resultA.error.message}`,
+        )
         setPageState('error')
         return
       }
       if (!resultB.ok) {
         releaseLoaded()
-        setErrorMessage(`تعذّر تحميل اللقطة ب: ${resultB.error.message}`)
+        setErrorMessage(
+          resultB.error.code === 'library-locked'
+            ? resultB.error.message
+            : `تعذّر تحميل اللقطة ب: ${resultB.error.message}`,
+        )
         setPageState('error')
         return
       }
@@ -165,7 +198,7 @@ export function ComparePage(): JSX.Element {
     return () => {
       alive = false
     }
-  }, [])
+  }, [locked])
 
   // ── حساب الفرق — عند جهوز الصورتين، وعند تغيّر عتبة الحساسية أو مناطق الجلسة ─────
   useEffect(() => {

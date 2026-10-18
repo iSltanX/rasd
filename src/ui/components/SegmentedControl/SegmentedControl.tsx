@@ -31,9 +31,14 @@ export function SegmentedControl({
   class: className,
   'aria-label': ariaLabel,
 }: SegmentedControlProps): JSX.Element {
-  const move = (from: number, delta: number) => {
-    const next = (from + delta + options.length) % options.length
+  const selectAndFocus = (root: HTMLElement, next: number) => {
     onChange?.(next)
+    root.querySelectorAll<HTMLButtonElement>('button')[next]?.focus()
+  }
+
+  const move = (root: HTMLElement, from: number, delta: number) => {
+    const next = (from + delta + options.length) % options.length
+    selectAndFocus(root, next)
   }
 
   const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLDivElement>) => {
@@ -42,10 +47,10 @@ export function SegmentedControl({
     // الفعلي فيُسقط عكس اتجاه الأسهم صامتًا. `getComputedStyle` يقرأ
     // الاتجاه الفعلي بعد التوريث.
     const isRtl = getComputedStyle(e.currentTarget).direction === 'rtl'
-    if (e.key === 'ArrowRight') move(selected, isRtl ? -1 : 1)
-    else if (e.key === 'ArrowLeft') move(selected, isRtl ? 1 : -1)
-    else if (e.key === 'Home') onChange?.(0)
-    else if (e.key === 'End') onChange?.(options.length - 1)
+    if (e.key === 'ArrowRight') move(e.currentTarget, selected, isRtl ? -1 : 1)
+    else if (e.key === 'ArrowLeft') move(e.currentTarget, selected, isRtl ? 1 : -1)
+    else if (e.key === 'Home') selectAndFocus(e.currentTarget, 0)
+    else if (e.key === 'End') selectAndFocus(e.currentTarget, options.length - 1)
     else return
     e.preventDefault()
   }

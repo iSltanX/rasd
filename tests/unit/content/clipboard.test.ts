@@ -209,4 +209,24 @@ describe('copyCaptureToClipboard — الصفحة غير مركَّزة', () => 
     await new Promise((r) => setTimeout(r, 0))
     expect(write).toHaveBeenCalledTimes(2)
   })
+
+  it('طلب نسخ جديد يلغي المستمع المؤجَّل القديم، و`cancelPendingClipboardWrite` تنظّفه عند التفكيك', async () => {
+    const { cancelPendingClipboardWrite } = await import('@/content/clipboard')
+    write.mockRejectedValueOnce(notFocused()).mockRejectedValueOnce(notFocused())
+    await copyCaptureToClipboard('shot-1')
+    await copyCaptureToClipboard('shot-2')
+
+    window.dispatchEvent(new Event('focus'))
+    await Promise.resolve()
+    // محاولتان مباشرَتان + كتابة مؤجَّلة واحدة للثانية وحدها (لا اثنتان).
+    expect(write).toHaveBeenCalledTimes(3)
+
+    write.mockRejectedValueOnce(notFocused())
+    await copyCaptureToClipboard('shot-3')
+    cancelPendingClipboardWrite()
+    window.dispatchEvent(new Event('focus'))
+    window.dispatchEvent(new Event('pointerdown'))
+    await Promise.resolve()
+    expect(write).toHaveBeenCalledTimes(4)
+  })
 })

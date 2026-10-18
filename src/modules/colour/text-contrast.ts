@@ -45,6 +45,7 @@ type Opaque = ImageKind | 'unreadable'
 
 interface Info {
   readonly bg: Layer | null
+  readonly effectiveOpacity: number
   /** صورة خلفية العنصر نفسه. */
   readonly own: Opaque | null
   /** صورةٌ ظاهرة تحت محتواه — منه أو من آبائه عبر ما لم يحجبها. */
@@ -108,7 +109,8 @@ export function createContrastProbe(win: Window = globalThis.window): ContrastPr
       const raw = boxed ? cs.backgroundColor : ''
       const read = raw ? readColour(raw) : null
       const bg = read && read.alpha > 0 ? layerOf(read) : null
-      const opacity = boxed ? num(cs.opacity, 1) : 1
+      const opacity = boxed ? Math.min(1, Math.max(0, num(cs.opacity, 1))) : 1
+      const effectiveOpacity = (parent?.effectiveOpacity ?? 1) * opacity
       // خلفيةٌ مصرَّحة لا تُقرأ ليست «لا خلفية»: لو أُسقطت لقيس النصّ على ما تحتها برقمٍ مختلَق.
       const own = boxed
         ? (imageKind(cs.backgroundImage) ?? (raw && !read ? 'unreadable' : null))
@@ -116,6 +118,7 @@ export function createContrastProbe(win: Window = globalThis.window): ContrastPr
       const through = !bg || bg.alpha < 1 || opacity < 1
       const info: Info = {
         bg,
+        effectiveOpacity,
         own,
         seen: own ?? (through ? (parent?.seen ?? null) : null),
         chain: within(parent?.chain ?? CANVAS, layerStep(bg, opacity)),
@@ -124,6 +127,14 @@ export function createContrastProbe(win: Window = globalThis.window): ContrastPr
       parent = info
     }
     return memo.get(el) as Info
+  }
+
+  const isAncestor = (ancestor: Element, child: Element): boolean => {
+    if (ancestor.contains(child)) return true
+    for (let p = flatParent(child); p; p = flatParent(p)) {
+      if (p === ancestor) return true
+    }
+    return false
   }
 
   /**
@@ -136,16 +147,42 @@ export function createContrastProbe(win: Window = globalThis.window): ContrastPr
     const doc = el.ownerDocument
     const x = box.left + box.width / 2
     const y = box.top + box.height / 2
-    if (box.width < 1 || box.height < 1 || typeof doc.elementsFromPoint !== 'function') return false
+    if (box.width < 1 || box.height < 1) return false
     if (x < 0 || y < 0 || x >= win.innerWidth || y >= win.innerHeight) return false
-    const stack = doc.elementsFromPoint(x, y)
-    const at = stack.indexOf(el)
+    const root = el.getRootNode()
+    const shadowHit =
+      root instanceof ShadowRoot &&
+      typeof (root as { elementsFromPoint?: typeof doc.elementsFromPoint }).elementsFromPoint ===
+        'function'
+        ? (root as { elementsFromPoint: typeof doc.elementsFromPoint }).elementsFromPoint(x, y)
+        : null
+    const docHit = typeof doc.elementsFromPoint === 'function' ? doc.elementsFromPoint(x, y) : null
+    if (!shadowHit && !docHit) return false
+    const stack: Element[] = shadowHit ? [...shadowHit] : []
+    if (docHit) {
+      for (const n of docHit) {
+        if (!stack.includes(n)) stack.push(n)
+      }
+    }
+    let at = stack.indexOf(el)
+    if (at < 0 && root instanceof ShadowRoot) {
+      const hostIdx = stack.indexOf(root.host)
+      if (hostIdx >= 0) {
+        const innerChain: Element[] = []
+        for (let p: Element | null = el; p && p !== root.host; p = flatParent(p)) {
+          innerChain.push(p)
+        }
+        stack.splice(hostIdx, 0, ...innerChain)
+        at = hostIdx
+      }
+    }
     if (at < 0) return false
-    let cover = info.bg?.alpha ?? 0
+    let cover = (info.bg?.alpha ?? 0) * info.effectiveOpacity
     for (const n of stack.slice(at + 1)) {
       if (cover >= 1) return false
-      if (n.contains(el)) {
-        const a = infoOf(n).bg?.alpha ?? 0
+      if (isAncestor(n, el)) {
+        const nInfo = infoOf(n)
+        const a = (nInfo.bg?.alpha ?? 0) * nInfo.effectiveOpacity
         cover += a * (1 - cover)
         continue
       }

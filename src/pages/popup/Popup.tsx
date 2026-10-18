@@ -141,6 +141,7 @@ export function Popup({ initial }: { initial: Promise<Loaded | null> }): JSX.Ele
   useEffect(() => {
     const channel = openChannel(CHANNELS.job, {
       onMessage: (message) => {
+        if (!showsTabJob.current || settled.current) return
         if (message.kind === 'progress') {
           setLiveProgress({ done: message.done, total: message.total })
         } else if (message.kind === 'done') {
@@ -157,11 +158,10 @@ export function Popup({ initial }: { initial: Promise<Loaded | null> }): JSX.Ele
             })
           }
         } else if (message.kind === 'failed') {
-          // `interrupted` يبثّه عاملٌ أقلع فوجد مهمّةً يتيمة، إلى كل نافذة: تخصّ تبويب المهمّة وحده، فنافذةُ
-          // تبويبٍ آخر لا تعرض فشلًا لالتقاطٍ لم يجرِ فيها ولا «أعد المحاولة» تلتقط تبويبها هي.
+          // البثّ يصل إلى كل نافذة، وحارس `showsTabJob.current` أعلاه يضمن أن نافذة تبويبٍ آخر لا تعرض
+          // فشلًا أو نجاحًا لالتقاطٍ لم يجرِ فيها.
           const interrupted =
             message.code === 'interrupted' || message.code === 'interrupted-saving'
-          if (interrupted && (!showsTabJob.current || settled.current)) return
           settled.current = true
           setLiveProgress(null)
           setFailure(
@@ -286,7 +286,7 @@ export function Popup({ initial }: { initial: Promise<Loaded | null> }): JSX.Ele
       ? 'أُلغي الالتقاط'
       : 'تعذّر الالتقاط'
     : success
-      ? savedStatusLine(success.width, success.height)
+      ? savedStatusLine(success.width, success.height, Boolean(success.id))
       : STATUS_BY_STATE[stateName]({ ...loaded, context })
 
   /**
@@ -395,21 +395,32 @@ export function Popup({ initial }: { initial: Promise<Loaded | null> }): JSX.Ele
     )
   }
 
-  // بترتيب القراءة في الإطار: تعليق، مقارنة، نسخ، مشاركة. والنسخ والمشاركة يحتاجان معرّف اللقطة، فبلاه
-  // يُعرضان معطَّلين بسببهما لا زرّين صامتين.
+  // بترتيب القراءة في الإطار: تعليق، مقارنة، نسخ، مشاركة. والتعليق والنسخ والمشاركة تحتاج معرّف اللقطة المحفوظة،
+  // فبلاه (التصفّح المتخفّي `no-save`) تُعرض معطَّلة بسبب واضح بدل فتح محرّر فارغ أو وسمها «قريبًا».
+  const hasSavedCapture = Boolean(success?.id)
+  const noSaveReason = 'الحفظ معطَّل في التصفّح المتخفّي'
   const successActions: SuccessAction[] = [
     {
       icon: 'pen',
       label: 'تعليق',
-      onClick: () => (success?.id ? openEditor(success.id) : openPage('editor')),
+      onClick: () => (success?.id ? openEditor(success.id) : undefined),
+      disabled: !hasSavedCapture,
+      disabledReason: noSaveReason,
     },
     { icon: 'split-view', label: 'مقارنة', onClick: () => runTool('compare') },
-    { icon: 'copy', label: 'نسخ', onClick: copySuccess, soon: !success?.id },
+    {
+      icon: 'copy',
+      label: 'نسخ',
+      onClick: copySuccess,
+      disabled: !hasSavedCapture,
+      disabledReason: noSaveReason,
+    },
     {
       icon: 'share',
       label: 'مشاركة',
       onClick: () => (success?.id ? openEditor(success.id, true) : undefined),
-      soon: !success?.id,
+      disabled: !hasSavedCapture,
+      disabledReason: noSaveReason,
     },
   ]
 
@@ -438,6 +449,7 @@ export function Popup({ initial }: { initial: Promise<Loaded | null> }): JSX.Ele
       <Success
         thumbUrl={successThumb}
         actions={successActions}
+        saved={hasSavedCapture}
         notice={notice}
         onOpenLibrary={() => openPage('library')}
       />

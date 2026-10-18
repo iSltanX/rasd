@@ -39,7 +39,15 @@ export function unescapeIdent(s: string): string {
     const end = scanEscape(s, i)
     const body = s.slice(i + 1, end)
     const hex = /^([0-9a-fA-F]{1,6})[ \t\n]?$/.exec(body)
-    out += hex ? String.fromCodePoint(Number.parseInt(hex[1]!, 16)) : body.trim() || body
+    if (hex) {
+      const cp = Number.parseInt(hex[1]!, 16)
+      out +=
+        cp === 0 || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)
+          ? '\uFFFD'
+          : String.fromCodePoint(cp)
+    } else {
+      out += body.trim() || body
+    }
     i = end - 1
   }
   return out
@@ -154,7 +162,7 @@ function readIdent(s: string, i: number): number {
  * مفتاحًا مبنيًّا من محدِّد مكتوب بحروف صغيرة.
  */
 export function bucketsFor(el: Element): string[] {
-  const out: string[] = [CATCH_ALL, el.localName]
+  const out: string[] = [CATCH_ALL, el.localName.toLowerCase()]
   if (el.id) out.push(`#${el.id}`)
   for (const c of el.classList) out.push(`.${c}`)
   return out

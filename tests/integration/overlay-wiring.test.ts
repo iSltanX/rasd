@@ -2,6 +2,7 @@ import { fakeBrowser } from '@webext-core/fake-browser'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { startOverlay } from '@/content'
+import { hasFullPageSession, prepareFullPage } from '@/content/tools/full-page'
 import { resetHandlers } from '@/shared/messaging/rpc'
 import { patchSettings, resetSettingsCache } from '@/shared/settings'
 
@@ -370,5 +371,239 @@ describe('ربط الطبقة', () => {
     expect(blur).not.toHaveBeenCalled()
     expect(document.activeElement).toBe(frame)
     frame.remove()
+  })
+
+  it('عدّ المنطقة المؤجَّل يجعل الطبقة خاملة للمؤشِّر ولا يفسد المستطيل بالنقر، و`Esc` يُلغي العدّ وحده ويبقي التحديد', async () => {
+    await patchSettings({ capture: { delaySeconds: 3 } } as never)
+    const session = await boot()
+    const countdown = () => session.host.layer.querySelector('[data-rasd-ov="countdown"]')
+
+    session.modes.set('area')
+    await settle()
+    expect(session.host.layer.hasAttribute('data-rasd-interactive')).toBe(true)
+
+    // يرسم مستطيلًا 120×80 في وضع المنطقة
+    session.host.layer.dispatchEvent(
+      new PointerEvent('pointerdown', {
+        clientX: 20,
+        clientY: 30,
+        button: 0,
+        pointerId: 1,
+        bubbles: true,
+      }),
+    )
+    session.host.layer.dispatchEvent(
+      new PointerEvent('pointermove', {
+        clientX: 140,
+        clientY: 110,
+        pointerId: 1,
+        bubbles: true,
+      }),
+    )
+    session.host.layer.dispatchEvent(
+      new PointerEvent('pointerup', {
+        clientX: 140,
+        clientY: 110,
+        pointerId: 1,
+        bubbles: true,
+      }),
+    )
+    await settle()
+    expect(session.area.state.phase.peek()).toBe('ready')
+    expect(session.area.state.rect.peek()).toMatchObject({ width: 120, height: 80 })
+
+    // يبدأ العدّ بـ Enter
+    press('Enter')
+    await settle()
+    expect(countdown()).not.toBeNull()
+    expect(
+      session.host.layer.hasAttribute('data-rasd-interactive'),
+      'الطبقة خاملة للمؤشِّر أثناء العدّ كي تمرّ النقرات إلى الصفحة',
+    ).toBe(false)
+
+    // نقرة أثناء العدّ لا تفسد المستطيل المحدَّد
+    session.host.layer.dispatchEvent(
+      new PointerEvent('pointerdown', {
+        clientX: 300,
+        clientY: 300,
+        button: 0,
+        pointerId: 2,
+        bubbles: true,
+      }),
+    )
+    session.host.layer.dispatchEvent(
+      new PointerEvent('pointerup', {
+        clientX: 300,
+        clientY: 300,
+        pointerId: 2,
+        bubbles: true,
+      }),
+    )
+    expect(session.area.state.rect.peek()).toMatchObject({ width: 120, height: 80 })
+
+    // Esc أثناء عدّ منطقة محدَّدة يلغي العدّ وحده ويبقي المستطيل المختار في وضع المنطقة
+    press('Escape')
+    await settle()
+    expect(countdown()).toBeNull()
+    expect(session.modes.mode.peek()).toBe('area')
+    expect(session.area.state.phase.peek()).toBe('ready')
+    expect(session.area.state.rect.peek()).toMatchObject({ width: 120, height: 80 })
+    expect(session.host.layer.hasAttribute('data-rasd-interactive')).toBe(true)
+  })
+
+  it('إغلاق لوحة المقارنة يحرّر `objectUrl` للمرجع، وإغلاق معرض المقاسات لا يبطل عنوان المرجع الحيّ', async () => {
+    const TINY_PNG =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg=='
+    Object.assign(globalThis.chrome.runtime, {
+      sendMessage: vi.fn((envelope: { type: string; payload: unknown }) => {
+        sent.push({ type: envelope.type, payload: envelope.payload })
+        if (envelope.type === 'reference/set') {
+          return Promise.resolve({
+            ok: true,
+            value: {
+              base64: TINY_PNG,
+              mime: 'image/png',
+              exclusions: [],
+              suggested: [],
+            },
+          })
+        }
+        if (envelope.type === 'reference/load') {
+          return Promise.resolve({ ok: true, value: null })
+        }
+        return Promise.resolve({ ok: true, value: { ok: true } })
+      }),
+    })
+
+    const revoked: string[] = []
+    let seq = 0
+    const createSpy = vi.spyOn(URL, 'createObjectURL').mockImplementation(() => `blob:ref/${++seq}`)
+    const revokeSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation((u) => {
+      revoked.push(u)
+    })
+    const origImage = globalThis.Image
+    class FakeImage {
+      naturalWidth = 100
+      naturalHeight = 80
+      onload: (() => void) | null = null
+      onerror: (() => void) | null = null
+      set src(_v: string) {
+        queueMicrotask(() => this.onload?.())
+      }
+    }
+    vi.stubGlobal('Image', FakeImage)
+
+    try {
+      const session = await boot()
+      session.modes.set('compare')
+      await settle()
+
+      // يرفع صورة مرجع مباشرة عبر drop على compare-idle لتفعيل ComparePanel
+      const dropZone = session.host.layer.querySelector('.rasd-ov-cmp-dropzone')
+      expect(dropZone).not.toBeNull()
+      const file = new File([new Uint8Array([137, 80, 78, 71])], 'ref.png', { type: 'image/png' })
+      const dt = { files: [file], types: ['Files'] }
+      const dropEvent = new Event('drop', { bubbles: true, cancelable: true })
+      Object.defineProperty(dropEvent, 'dataTransfer', { value: dt })
+      dropZone?.dispatchEvent(dropEvent)
+      await settle(100)
+
+      const firstUrl = session.compare.state.reference.peek()?.url
+      expect(firstUrl).toBe('blob:ref/1')
+
+      // يفتح معرض المقاسات ويسقط صورة جديدة على المقاس الحيّ ثم يغلق المعرض
+      session.host.layer.querySelector<HTMLButtonElement>('.rasd-ov-cmp-vp-btn')?.click()
+      await settle(80)
+      const galleryDropZones = session.host.layer.querySelectorAll<HTMLElement>(
+        '.rasd-ov-vpg-thumb-empty',
+      )
+      expect(galleryDropZones.length).toBeGreaterThan(0)
+      for (const zone of galleryDropZones) {
+        const gDrop = new Event('drop', { bubbles: true, cancelable: true })
+        Object.defineProperty(gDrop, 'dataTransfer', { value: dt })
+        zone.dispatchEvent(gDrop)
+      }
+      await settle(100)
+      const activeUrl = session.compare.state.reference.peek()?.url
+      expect(activeUrl).toBeDefined()
+      expect(activeUrl).not.toBe(firstUrl)
+
+      // يغلق معرض المقاسات: يجب ألّا يُبطَل عنوان المرجع الحيّ
+      session.host.layer
+        .querySelector<HTMLButtonElement>(
+          '[data-rasd-ov="viewport-gallery"] button[aria-label="إغلاق"]',
+        )
+        ?.click()
+      await settle()
+      expect(revoked).not.toContain(activeUrl)
+
+      // يغلق لوحة المقارنة بزرّ الإغلاق: يجب أن يُحرَّر عنوان المرجع الحيّ
+      const closeBtn = session.host.layer.querySelector<HTMLButtonElement>(
+        '[data-rasd-ov="compare-panel"] button[aria-label="إغلاق"]',
+      )
+      expect(closeBtn).not.toBeNull()
+      closeBtn?.click()
+      await settle()
+      expect(session.compare.state.reference.peek()).toBeNull()
+      expect(revoked).toContain(activeUrl)
+    } finally {
+      createSpy.mockRestore()
+      revokeSpy.mockRestore()
+      vi.stubGlobal('Image', origImage)
+    }
+  })
+
+  it('تفكيك الطبقة أثناء جلسة التقاط كامل ينهي الجلسة ويستعيد DOM الصفحة', async () => {
+    const scrollSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    Object.defineProperty(document, 'images', {
+      value: [],
+      configurable: true,
+    })
+    Object.defineProperty(document, 'fonts', {
+      value: { ready: Promise.resolve() },
+      configurable: true,
+    })
+    try {
+      const session = await boot()
+      await prepareFullPage(window, session.host.hostEl)
+      expect(hasFullPageSession()).toBe(true)
+
+      session.teardown()
+      teardown = null
+      expect(hasFullPageSession()).toBe(false)
+    } finally {
+      scrollSpy.mockRestore()
+    }
+  })
+
+  it('تحريك مقبض الفاصل `.rasd-ov-split-handle` بالأسهم في طور التقسيم لا يزيح صورة المرجع (`compare.nudge`)', async () => {
+    const session = await boot()
+    session.modes.set('compare')
+    session.compare.state.reference.value = {
+      url: 'blob:ref/split',
+      naturalWidth: 400,
+      naturalHeight: 300,
+    }
+    session.compare.setDisplayMode('split')
+    await settle()
+
+    const handle = session.host.layer.querySelector('.rasd-ov-split-handle') as HTMLElement
+    expect(handle).not.toBeNull()
+    const beforeTx = session.compare.state.transform.value.tx
+    const beforeSplit = session.compare.state.splitPosition.value
+
+    handle.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'ArrowRight',
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+      }),
+    )
+    await settle()
+
+    // مقبض التقسيم وحده يتحرّك، وإزاحة المرجع تبقى ثابتة
+    expect(session.compare.state.splitPosition.value).not.toBe(beforeSplit)
+    expect(session.compare.state.transform.value.tx).toBe(beforeTx)
   })
 })

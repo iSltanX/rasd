@@ -82,8 +82,12 @@ export async function sendIssue(request: SendRequest): Promise<Result<SentIssue,
       image.path,
       image.bytes,
       commitMessage(image.name),
+      request.signal,
     )
-    if (!uploaded.ok) return err({ step: 'upload', error: uploaded.error, uploaded: commits.size })
+    if (!uploaded.ok) {
+      if (request.signal?.aborted) return err({ step: 'cancelled', uploaded: commits.size })
+      return err({ step: 'upload', error: uploaded.error, uploaded: commits.size })
+    }
     commits.set(image.path, uploaded.value.commitSha)
   }
   const { body } = draft(imageTargets('asset', plan, owner, repo, commits))
@@ -96,10 +100,18 @@ async function finish(
   uploaded: number,
 ): Promise<Result<SentIssue, SendError>> {
   if (request.signal?.aborted) return err({ step: 'cancelled', uploaded })
-  const created = await createIssue(request.owner, request.repo, {
-    title: request.title.trim(),
-    body,
-  })
-  if (!created.ok) return err({ step: 'issue', error: created.error, uploaded })
+  const created = await createIssue(
+    request.owner,
+    request.repo,
+    {
+      title: request.title.trim(),
+      body,
+    },
+    request.signal,
+  )
+  if (!created.ok) {
+    if (request.signal?.aborted) return err({ step: 'cancelled', uploaded })
+    return err({ step: 'issue', error: created.error, uploaded })
+  }
   return ok({ ...created.value, uploaded })
 }

@@ -61,7 +61,9 @@ function leafPaths(value: unknown, prefix = '', depth = 0): string[] {
 }
 
 function transferable(settings: Plain): Plain {
-  return Object.fromEntries(TRANSFERABLE.filter((s) => s in settings).map((s) => [s, settings[s]]))
+  return Object.fromEntries(
+    TRANSFERABLE.filter((s) => Object.hasOwn(settings, s)).map((s) => [s, settings[s]]),
+  )
 }
 
 /** كل ورقةٍ في الأقسام المنقولة — ما «يُقبل» من الملفّ مقيسًا بها. */
@@ -136,7 +138,7 @@ function reasonFor(type: string): DropReason {
 function valueAt(root: unknown, path: string): unknown {
   let node = root
   for (const segment of path.split('.')) {
-    if (node === null || typeof node !== 'object') return undefined
+    if (node === null || typeof node !== 'object' || !Object.hasOwn(node, segment)) return undefined
     node = (node as Plain)[segment]
   }
   return node
@@ -153,7 +155,10 @@ function leafOf(path: string): string {
 function deepMerge(base: unknown, over: unknown): unknown {
   if (!isPlain(base) || !isPlain(over)) return over
   const out: Plain = { ...base }
-  for (const [key, value] of Object.entries(over)) out[key] = deepMerge(base[key], value)
+  for (const [key, value] of Object.entries(over)) {
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue
+    out[key] = deepMerge(Object.hasOwn(base, key) ? base[key] : undefined, value)
+  }
   return out
 }
 
@@ -166,8 +171,9 @@ function deepMerge(base: unknown, over: unknown): unknown {
 function conform(raw: Plain, shape: Plain, prefix: string, dropped: DroppedSetting[]): Plain {
   const out: Plain = {}
   for (const [key, value] of Object.entries(raw)) {
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue
     const path = prefix ? `${prefix}.${key}` : key
-    const expected = shape[key]
+    const expected = Object.hasOwn(shape, key) ? shape[key] : undefined
     if (isPlain(expected)) {
       if (isPlain(value)) out[key] = conform(value, expected, path, dropped)
       else dropped.push({ path, reason: 'type', received: value })

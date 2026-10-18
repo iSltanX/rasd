@@ -1,13 +1,14 @@
 import { useState } from 'preact/hooks'
 
 import { exportFilename } from '@/modules/export/filename'
-import { formatHuman } from '@/shared/bidi'
+import { formatDimensions, formatHuman } from '@/shared/bidi'
 import { formatRelativeTime } from '@/shared/bidi/numerals'
 import { isIncognitoContext } from '@/shared/env'
 import { Button } from '@/ui/components/Button/Button'
 import { IconButton } from '@/ui/components/IconButton/IconButton'
 import { cx } from '@/ui/cx'
 import { Icon, type IconName } from '@/ui/icons/Icon'
+import { TechnicalValue } from '@/ui/TechnicalValue'
 
 import { hrefFor } from '../../shell/library-views'
 import { LayerList } from '../parts/LayerList'
@@ -405,7 +406,11 @@ export function Annotating(props: AnnotatingProps): JSX.Element {
                 data-export-reencoded={props.exported.report.reencoded}
               >
                 {/* غربية: قياسٌ يُنسَخ إلى تذكرة، لا عدٌّ بشري. */}
-                احفظ الصورة ({props.exported.report.width} × {props.exported.report.height})
+                احفظ الصورة (
+                <TechnicalValue kind="dimension" variant="inherit">
+                  {formatDimensions(props.exported.report.width, props.exported.report.height)}
+                </TechnicalValue>
+                )
               </a>
               {props.exported.report.obscured.length > 0
                 ? ` — ${formatHuman(props.exported.report.obscured.filter((o) => o.guaranteed).length)} منطقة محجوبة`

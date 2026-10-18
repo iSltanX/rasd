@@ -57,6 +57,16 @@ async function writeBlob(blob: Blob): Promise<Result<null>> {
   }
 }
 
+let pendingCancel: (() => void) | null = null
+
+/** يلغي أي مستمع نسخ مؤجَّل معلَّق على النافذة (عند طلب نسخ جديد أو عند تفكيك الطبقة). */
+export function cancelPendingClipboardWrite(): void {
+  if (!pendingCancel) return
+  const cancel = pendingCancel
+  pendingCancel = null
+  cancel()
+}
+
 /**
  * ينسخ لقطة محفوظة إلى الحافظة.
  *
@@ -67,6 +77,8 @@ async function writeBlob(blob: Blob): Promise<Result<null>> {
  * تركيز أو نقرة — بدل أن يُطلب من المستخدم أن يعيد الالتقاط كلّه.
  */
 export async function copyCaptureToClipboard(id: string): Promise<Result<null>> {
+  cancelPendingClipboardWrite()
+
   if (!clipboardUsable()) {
     return errText(
       'permission-denied',
@@ -88,11 +100,17 @@ export async function copyCaptureToClipboard(id: string): Promise<Result<null>> 
   if (wrote.error.code !== 'cancelled') return wrote
 
   // الصفحة غير مركَّزة: نُتمّ العملية عند أوّل تركيز أو نقرة، مرّة واحدة.
-  const finish = () => {
+  cancelPendingClipboardWrite()
+  const removeListeners = () => {
     window.removeEventListener('focus', finish)
     window.removeEventListener('pointerdown', finish, { capture: true })
+  }
+  const finish = () => {
+    if (pendingCancel === removeListeners) pendingCancel = null
+    removeListeners()
     void writeBlob(blob)
   }
+  pendingCancel = removeListeners
   window.addEventListener('focus', finish, { once: true })
   window.addEventListener('pointerdown', finish, { capture: true, once: true })
 

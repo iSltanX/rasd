@@ -23,8 +23,8 @@ import type { JSX } from 'preact'
 export interface ProjectsPanelProps {
   projects: readonly ProjectRecord[]
   onCreate: (name: string, color: string) => void
-  onRename: (id: string, name: string) => void
-  onSetColor: (id: string, color: string) => void
+  onRename: (id: string, name: string) => void | Promise<unknown>
+  onSetColor: (id: string, color: string) => void | Promise<unknown>
   onDelete: (id: string, moveContentTo: string | null) => void
   onClose: () => void
 }
@@ -65,9 +65,23 @@ export function ProjectsPanel({
 
   const submitEdit = (project: ProjectRecord) => {
     const trimmed = editName.trim()
-    if (trimmed && trimmed !== project.name) onRename(project.id, trimmed)
-    if (editColor && editColor !== project.color) onSetColor(project.id, editColor)
+    const nameChanged = Boolean(trimmed && trimmed !== project.name)
+    const colorChanged = Boolean(editColor && editColor !== project.color)
     setEditingId(null)
+    if (nameChanged) {
+      const pending = onRename(project.id, trimmed)
+      if (colorChanged) {
+        if (pending && typeof pending.finally === 'function') {
+          void pending.finally(() => {
+            void onSetColor(project.id, editColor)
+          })
+        } else {
+          void onSetColor(project.id, editColor)
+        }
+      }
+    } else if (colorChanged) {
+      void onSetColor(project.id, editColor)
+    }
   }
 
   const startDelete = (id: string) => {

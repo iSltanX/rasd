@@ -19,6 +19,8 @@
  * `modules/` منطق خالص: لا `chrome.*` ولا استيراد من طبقة تشغيل.
  */
 
+import { splitTop } from './specificity'
+
 /** نتيجة تقييم شرط — أو اعتراف بأنه لم يُقيَّم. */
 export type CondVerdict =
   | { readonly kind: 'matched'; readonly value: boolean }
@@ -51,7 +53,7 @@ export function evaluateMedia(rule: CSSMediaRule, el: Element): CondVerdict {
 /**
  * `@supports` — `CSS.supports` أحاديّ الوسيط.
  *
- * قيس أنه يبتلع كل صيغ `conditionText` بلا رمي، بما فيها `selector(:has(a))`
+ * قيس أنه يبتلع كل صيغ `conditionText` بما فيها `selector(:has(a))`
  * و`not` والمركَّب المتداخل و`font-tech`.
  *
  * ويُقرأ من **نافذة العنصر** كما في `evaluateMedia`، لا من النطاق المعجمي:
@@ -129,7 +131,11 @@ function scopeRoots(start: string | null, el: Element): Element[] {
 function isBeyondEnd(root: Element, el: Element, end: string): boolean {
   let limits: Element[]
   try {
-    limits = Array.from(root.querySelectorAll(end.includes(':scope') ? end : `:scope ${end}`))
+    const scopedEnd = splitTop(end, ',')
+      .map((s) => (s.includes(':scope') ? s : `:scope ${s}`))
+      .join(', ')
+    if (!scopedEnd) return false
+    limits = Array.from(root.querySelectorAll(scopedEnd))
   } catch {
     return false
   }
@@ -210,8 +216,28 @@ const CONTAINER_PROPS = [
  * الشرط على 500. و`getComputedStyle().width` يعطي الصندوق المنطقي الصحيح،
  * ويلزم تصحيحه بـ`box-sizing` وحده.
  */
-function boxSize(cs: CSSStyleDeclaration): { width: string; height: string } {
-  return { width: cs.width, height: cs.height }
+function boxSize(cs: CSSStyleDeclaration): { width: number; height: number } {
+  let width = px(cs.width)
+  let height = px(cs.height)
+  if (cs.getPropertyValue('box-sizing') === 'border-box') {
+    width = Math.max(
+      0,
+      width -
+        px(cs.getPropertyValue('padding-left')) -
+        px(cs.getPropertyValue('padding-right')) -
+        px(cs.getPropertyValue('border-left-width')) -
+        px(cs.getPropertyValue('border-right-width')),
+    )
+    height = Math.max(
+      0,
+      height -
+        px(cs.getPropertyValue('padding-top')) -
+        px(cs.getPropertyValue('padding-bottom')) -
+        px(cs.getPropertyValue('border-top-width')) -
+        px(cs.getPropertyValue('border-bottom-width')),
+    )
+  }
+  return { width, height }
 }
 
 const px = (v: string): number => {
@@ -266,7 +292,7 @@ export function evaluateContainer(
     const cs = view.getComputedStyle(original)
     const clone = probe.doc.createElement('div')
     const size = boxSize(cs)
-    const decls: string[] = [`width:${px(size.width)}px`, `height:${px(size.height)}px`]
+    const decls: string[] = [`width:${size.width}px`, `height:${size.height}px`]
     for (const prop of CONTAINER_PROPS) {
       const v = cs.getPropertyValue(prop)
       if (v) decls.push(`${prop}:${v}`)

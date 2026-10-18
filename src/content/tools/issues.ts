@@ -325,6 +325,7 @@ export function createIssues(options: IssuesOptions): IssuesController {
     if (state.phase.peek() === 'rechecking') return 0
     state.phase.value = 'rechecking'
     await load()
+    if (state.phase.peek() === 'error') return 0
 
     const started = performance.now()
     const observations: IssueObservation[] = []

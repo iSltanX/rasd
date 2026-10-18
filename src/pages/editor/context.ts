@@ -115,15 +115,20 @@ export async function loadEditorContext(
 
   const record = await captures.get(captureId)
   if (!record.ok) {
+    if (record.error.code === 'library-locked') return record
     return errText('not-found', 'هذه اللقطة لم تعد موجودة.', `captures/${captureId}`)
   }
 
   const blob = await blobs.get(captureId)
   if (!blob.ok) {
+    if (blob.error.code === 'library-locked') return blob
     return errText('not-found', 'وصف اللقطة موجود وبايتاتها مفقودة.', `blobs/${captureId}`)
   }
 
   const stored = await annotations.get(captureId)
+  if (!stored.ok && stored.error.code === 'library-locked') {
+    return stored
+  }
 
   const fresh = emptyScene({
     captureId,
@@ -146,6 +151,8 @@ export async function loadEditorContext(
     const parsed = parseScene(stored.value.scene)
     if (parsed.ok) scene = parsed.value
     else sceneError = parsed.error.message
+  } else if (stored.error.code !== 'not-found') {
+    sceneError = stored.error.message
   }
 
   return ok({

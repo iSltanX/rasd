@@ -161,7 +161,18 @@ export function ExportDone(props: ExportDoneProps): JSX.Element {
               <div class={styles.row}>
                 <span class={styles.rowLabel}>الدقة</span>
                 <span class={styles.rowValue} data-export-scale-shown>
-                  {props.scale === 2 ? '2× ريتينا' : '1×'}
+                  {props.scale === 2 ? (
+                    <>
+                      <TechnicalValue kind="dimension" variant="inherit">
+                        2×
+                      </TechnicalValue>{' '}
+                      ريتينا
+                    </>
+                  ) : (
+                    <TechnicalValue kind="dimension" variant="inherit">
+                      1×
+                    </TechnicalValue>
+                  )}
                 </span>
               </div>
             )}

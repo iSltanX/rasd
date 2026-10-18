@@ -394,4 +394,25 @@ describe('المراجعة: ملفٌّ ضخم أو عميق لا يجمّد ال
     const text = `{"format":"rasd.settings","version":1,"settings":{"appearance":${deep}}}`
     expect(() => planSettingsImport(text, defaultSettings())).not.toThrow()
   })
+
+  it('مفتاح __proto__ داخل قسم لا يلوّث النموذج الأوّلي ولا يهرّب إعدادات مرفوضة إلى الإعدادات المدمجة', async () => {
+    const current = defaultSettings()
+    await fakeBrowser.storage.local.set({ [KEY]: current })
+    const maliciousJson =
+      '{"format":"rasd.settings","version":1,"exportedAt":1780000000000,"settings":{"privacy":{"localOnly":true,"__proto__":{"excludedSites":["smuggled.example.com"],"localOnly":false}}}}'
+
+    const p = plan(maliciousJson, current)
+    expect(p.dropped).toContainEqual({
+      path: 'privacy.__proto__.excludedSites',
+      reason: 'unknown',
+      received: ['smuggled.example.com'],
+    })
+    expect(p.settings.privacy.excludedSites).toEqual([])
+    expect(p.settings.privacy.localOnly).toBe(true)
+
+    await applySettingsImport(p)
+    const s = await getSettings()
+    expect(s.privacy.excludedSites).toEqual([])
+    expect(s.privacy.localOnly).toBe(true)
+  })
 })
